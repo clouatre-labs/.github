@@ -73,13 +73,27 @@ pass `vars.ORG_APP_CLIENT_ID`), `runner-label` (default `ubuntu-26.04-arm`,
 subject to the runner policy above). Secret: `ORG_APP_PRIVATE_KEY` (required).
 The App token is scoped to the calling repository with `contents: write` only.
 
+Identity: one org GitHub App (`clouatre-labs-org-admin`), one organization
+secret `ORG_APP_PRIVATE_KEY` and one organization variable
+`ORG_APP_CLIENT_ID`, both with visibility `all repositories`. The App is
+installed on every repository and is already a bypass actor on the `main`
+rulesets, so no per-repository credential, environment, or ruleset edit is
+needed. Any repository, present or future, can call this workflow with two
+lines:
+
+```yaml
+    with:
+      app-client-id: ${{ vars.ORG_APP_CLIENT_ID }}
+    secrets:
+      ORG_APP_PRIVATE_KEY: ${{ secrets.ORG_APP_PRIVATE_KEY }}
+```
+
 Onboarding a repository:
 
-- Ask an org admin to check the repo on the org secret `ORG_APP_PRIVATE_KEY`
-  and the org variable `ORG_APP_CLIENT_ID`.
 - Add a job that uses this repo's `.github/workflows/app-commit.yml` pinned
-  to a full commit SHA, passing `paths`, `message` and `app-client-id`, after
-  the job's steps that produce the files.
+  to a full commit SHA, passing `paths`, `message`, `app-client-id`, and the
+  `ORG_APP_PRIVATE_KEY` secret, after the job's steps that produce the files.
+  Nothing else: no org settings change, no environment.
 - The workflow sets no `environment`. Public repos that want a reviewer gate
   may set their own environment on the calling job.
 
@@ -88,15 +102,21 @@ Rules:
 - `github.event.repository.name` must be populated by the triggering event.
   It is set for `push` and `workflow_dispatch`; `schedule` callers need a
   wrapper workflow that dispatches with `workflow_dispatch`.
-- `secrets: inherit` is forbidden in callers; pass `ORG_APP_PRIVATE_KEY` by
-  name.
+- Pass `ORG_APP_PRIVATE_KEY` by name. `secrets: inherit` also works but hands
+  every org secret the caller holds to the called workflow; keep the mapping
+  explicit.
+- Fork-triggered runs never receive secrets, so outside pull requests cannot
+  mint the App token. Anyone with write access to any repository can; that is
+  the accepted cost of zero onboarding.
+- Never store the key as a repository or environment secret again. Delete any
+  such copy once the org secret exists; the `org-app` environment in this repo
+  stays for its reviewer gate, and its `secrets.ORG_APP_PRIVATE_KEY`
+  expression resolves to the org secret with zero YAML change.
 
-Cutover for the apply-org workflows: the org admin creates the org secret and
-variable, then deletes the `org-app` environment secret in this repo. The
-`environment: org-app` line stays in `apply-org-settings.yml` and
-`apply-org-rulesets.yml` so the reviewer gate is kept; the existing
-`secrets.ORG_APP_PRIVATE_KEY` expressions then resolve to the org secret with
-zero YAML change.
+Key rotation (one place, zero downtime): generate a second private key on the
+App (an App may hold several), run
+`gh secret set ORG_APP_PRIVATE_KEY --org clouatre-labs --visibility all` with
+the new PEM, confirm one caller run, then delete the old key on the App.
 
 ## Gotchas
 
