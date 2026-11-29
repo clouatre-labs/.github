@@ -1,0 +1,72 @@
+name: App Commit
+
+# Golden reusable workflow: commits working-tree changes made by earlier steps
+# of the caller job through the GitHub GraphQL createCommitOnBranch mutation,
+# authenticated as an org-scoped GitHub App. The resulting commit is
+# GitHub-signed, which satisfies required_signatures rulesets, and its push
+# triggers CI (unlike GITHUB_TOKEN pushes).
+#
+# github.event.repository.name must be populated by the triggering event
+# (push, workflow_dispatch); schedule callers need a wrapper job that forwards
+# it. No environment is set here; public callers may add their own
+# reviewer-gated environment on the calling job.
+
+on:
+  workflow_call:
+    inputs:
+      paths:
+        description: 'Space- or newline-separated repo-relative paths to commit'
+        required: true
+        type: string
+      message:
+        description: 'Commit headline'
+        required: true
+        type: string
+      app-client-id:
+        description: 'Client ID of the org GitHub App (pass vars.ORG_APP_CLIENT_ID)'
+        required: true
+        type: string
+      runner-label:
+        description: 'Runner label: ubuntu-26.04-arm for public repos, oci-arm for private'
+        required: false
+        default: ubuntu-26.04-arm
+        type: string
+    secrets:
+      ORG_APP_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: app-commit-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  commit:
+    name: Commit changes
+    runs-on: ${{ inputs.runner-label }}
+    permissions: {}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Mint GitHub App token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0 # zizmor: ignore[github-app] scoped to owner clouatre-labs and the calling repository only; contents write is the sole permission and is required to create the commit
+        id: app-token
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.ORG_APP_PRIVATE_KEY }}
+          owner: clouatre-labs
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
+      - name: Commit changes
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PATHS_INPUT: ${{ inputs.paths }}
+          MESSAGE_INPUT: ${{ inputs.message }}
+          REF_INPUT: ${{ github.ref_name }}
+          REPO_INPUT: ${{ github.event.repository.owner.login }}/${{ github.event.repository.name }}
+        run: python3 scripts/app-commit.py --paths "$PATHS_INPUT" --message "$MESSAGE_INPUT" --ref "$REF_INPUT" --repo "$REPO_INPUT"
