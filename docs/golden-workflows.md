@@ -1,8 +1,10 @@
 # Golden Workflow Methodology
 
-This org standardizes CI through two reusable golden workflows in
+This org standardizes CI through reusable golden workflows in
 `clouatre-labs/.github`:
 
+- `app-commit.yml` - commits a job's working-tree changes to the caller's
+  branch as the org GitHub App (see App commits below).
 - `security-lint.yml` / `security-lint-sarif.yml` - secret scanning
   (TruffleHog), zizmor audit, REUSE compliance, markdownlint; `-sarif` also
   uploads zizmor findings to code scanning.
@@ -19,6 +21,8 @@ This org standardizes CI through two reusable golden workflows in
 - All actions are pinned to full commit SHA.
 - Checkout steps set `persist-credentials: false`; read-only jobs never
   persist the runner token.
+- Secrets are never forwarded with `secrets: inherit`; callers pass a named
+  secret map with `required: true` so a missing secret fails loudly.
 - SARIF publishing happens only in golden workflows; fleet repo stubs never
   upload SARIF directly.
 - Golden workflow pin alignment is audited weekly by
@@ -51,6 +55,48 @@ Inventory the org's repositories, copy the golden workflows into the org
 minimal permissions, job `uses` the org `.github` workflow at a full commit SHA),
 squash-merge on green; drift self-heals via org Renovate preset pinning and the
 runner-policy audit.
+
+## App commits (`app-commit.yml`)
+
+Runs after the steps that modify files in the caller job, and commits whatever
+changed under `paths` to the caller's branch through the GraphQL
+`createCommitOnBranch` mutation, authenticated as the org GitHub App. The
+commit is GitHub-signed (satisfies required-signature rulesets) and its push
+triggers CI, unlike `GITHUB_TOKEN` pushes. `scripts/app-commit.py` does the
+work: it exits 0 without an API call when nothing changed, sends additions
+(base64 contents) and deletions, reads the expected head immediately before
+writing, retries once when the branch moved (STALE_DATA) and fails non-zero
+on any GraphQL error.
+
+Inputs: `paths` (required), `message` (required), `app-client-id` (required,
+pass `vars.ORG_APP_CLIENT_ID`), `runner-label` (default `ubuntu-26.04-arm`,
+subject to the runner policy above). Secret: `ORG_APP_PRIVATE_KEY` (required).
+The App token is scoped to the calling repository with `contents: write` only.
+
+Onboarding a repository:
+
+- Ask an org admin to check the repo on the org secret `ORG_APP_PRIVATE_KEY`
+  and the org variable `ORG_APP_CLIENT_ID`.
+- Add a job that uses this repo's `.github/workflows/app-commit.yml` pinned
+  to a full commit SHA, passing `paths`, `message` and `app-client-id`, after
+  the job's steps that produce the files.
+- The workflow sets no `environment`. Public repos that want a reviewer gate
+  may set their own environment on the calling job.
+
+Rules:
+
+- `github.event.repository.name` must be populated by the triggering event.
+  It is set for `push` and `workflow_dispatch`; `schedule` callers need a
+  wrapper workflow that dispatches with `workflow_dispatch`.
+- `secrets: inherit` is forbidden in callers; pass `ORG_APP_PRIVATE_KEY` by
+  name.
+
+Cutover for the apply-org workflows: the org admin creates the org secret and
+variable, then deletes the `org-app` environment secret in this repo. The
+`environment: org-app` line stays in `apply-org-settings.yml` and
+`apply-org-rulesets.yml` so the reviewer gate is kept; the existing
+`secrets.ORG_APP_PRIVATE_KEY` expressions then resolve to the org secret with
+zero YAML change.
 
 ## Gotchas
 
