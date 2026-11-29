@@ -77,8 +77,17 @@ Identity: one org GitHub App (`clouatre-labs-org-admin`), one organization
 secret `ORG_APP_PRIVATE_KEY` and one organization variable
 `ORG_APP_CLIENT_ID`, both with visibility `all repositories`. The App is
 installed on every repository and is already a bypass actor on the `main`
-rulesets, so no per-repository credential, environment, or ruleset edit is
-needed. Any repository, present or future, can call this workflow with two
+ruleset (13365825), so no per-repository credential, environment, or ruleset
+edit is needed. Create both once, org level:
+
+```sh
+gh secret set ORG_APP_PRIVATE_KEY --org clouatre-labs --visibility all < app.pem
+gh variable set ORG_APP_CLIENT_ID --org clouatre-labs --visibility all \
+  --body "<client id>"
+```
+
+Until both exist, the expressions below evaluate to empty and callers fail at
+the token step. Any repository, present or future, can call this workflow with two
 lines:
 
 ```yaml
@@ -108,10 +117,12 @@ Rules:
 - Fork-triggered runs never receive secrets, so outside pull requests cannot
   mint the App token. Anyone with write access to any repository can; that is
   the accepted cost of zero onboarding.
-- Never store the key as a repository or environment secret again. Delete any
-  such copy once the org secret exists; the `org-app` environment in this repo
-  stays for its reviewer gate, and its `secrets.ORG_APP_PRIVATE_KEY`
-  expression resolves to the org secret with zero YAML change.
+- Never store the key as a repository or environment secret again. An
+  environment secret shadows the org secret of the same name, so after
+  creating the org secret delete every copy, starting with this repo:
+  `gh secret delete ORG_APP_PRIVATE_KEY --repo clouatre-labs/.github --env org-app`.
+  The `org-app` environment stays for its reviewer gate; the
+  `apply-org-*.yml` jobs need no YAML change.
 
 Key rotation (one place, zero downtime): generate a second private key on the
 App (an App may hold several), run
