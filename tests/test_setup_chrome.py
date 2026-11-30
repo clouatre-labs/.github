@@ -11,13 +11,14 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "actions" / "setup-chrome" / "install.sh"
 VERSION = "0.0.0-test"
+PLATFORM = {"aarch64": "linux-arm64", "x86_64": "linux64"}[os.uname().machine]
 
 
 def make_archive(tmp: Path) -> tuple[Path, str]:
-    """Write a fake chrome-headless-shell-linux64.zip that echoes the version; return (zip, sha256)."""
-    member = "chrome-headless-shell-linux64/chrome-headless-shell"
+    """Write a fake chrome-headless-shell zip for this machine's platform that echoes the version; return (zip, sha256)."""
+    member = f"chrome-headless-shell-{PLATFORM}/chrome-headless-shell"
     payload = f"#!/bin/sh\necho 'Chrome for Testing {VERSION}'\n"
-    archive = tmp / "chrome-headless-shell-linux64.zip"
+    archive = tmp / f"chrome-headless-shell-{PLATFORM}.zip"
     with zipfile.ZipFile(archive, "w") as zf:
         zf.writestr(member, payload)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -55,7 +56,7 @@ class InstallScriptTest(unittest.TestCase):
             tmp = Path(raw)
             result = self.run_script(make_archive(tmp)[0], "0" * 64, tmp)
             self.assertNotEqual(result.returncode, 0)
-            self.assertFalse((tmp / "chrome-headless-shell-linux64").exists())
+            self.assertFalse((tmp / f"chrome-headless-shell-{PLATFORM}").exists())
 
 
 if __name__ == "__main__":
