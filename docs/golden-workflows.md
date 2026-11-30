@@ -65,11 +65,12 @@ authenticated as the org GitHub App. A called workflow is its own job on a
 fresh runner, so the generation must happen inside it; files written by the
 calling job never reach it. The
 commit is GitHub-signed (satisfies required-signature rulesets) and its push
-triggers CI, unlike `GITHUB_TOKEN` pushes. `scripts/app-commit.py` does the
-work: it exits 0 without an API call when nothing changed, sends additions
-(base64 contents) and deletions, reads the expected head immediately before
-writing, retries once when the branch moved (STALE_DATA) and fails non-zero
-on any GraphQL error.
+triggers CI, unlike `GITHUB_TOKEN` pushes. The commit logic is a Python
+(stdlib) block inlined in the workflow, so the golden needs nothing but the
+caller checkout. It exits 0 without an API call when nothing changed, sends
+additions (base64 contents) and deletions, reads the expected head immediately
+before writing, retries once when the branch moved (STALE_DATA) and fails
+non-zero on any GraphQL error.
 
 Inputs: `paths` (required), `message` (required), `prepare-command`
 (optional), `app-client-id` (required,
