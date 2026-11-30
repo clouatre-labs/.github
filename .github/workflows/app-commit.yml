@@ -1,8 +1,10 @@
 name: App Commit
 
-# Golden reusable workflow: commits working-tree changes made by earlier steps
-# of the caller job through the GitHub GraphQL createCommitOnBranch mutation,
-# authenticated as an org-scoped GitHub App. The resulting commit is
+# Golden reusable workflow: runs the caller's prepare-command after checking
+# out, then commits whatever changed under paths through the GitHub GraphQL
+# createCommitOnBranch mutation, authenticated as an org-scoped GitHub App.
+# A called workflow is its own job on a fresh runner, so the generation has to
+# happen here; files written by the calling job never reach this one. The resulting commit is
 # GitHub-signed, which satisfies required_signatures rulesets, and its push
 # triggers CI (unlike GITHUB_TOKEN pushes).
 #
@@ -31,6 +33,10 @@ on:
         required: false
         default: ubuntu-26.04-arm
         type: string
+      prepare-command:
+        description: 'Shell command that (re)generates the files under paths, run after checkout; one command, no pipes'
+        required: false
+        type: string
     secrets:
       ORG_APP_PRIVATE_KEY:
         required: true
@@ -51,6 +57,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Prepare changes
+        if: inputs.prepare-command != ''
+        env:
+          PREPARE_COMMAND: ${{ inputs.prepare-command }}
+        run: $PREPARE_COMMAND
 
       - name: Mint GitHub App token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0 # zizmor: ignore[github-app] scoped to owner clouatre-labs and the calling repository only; contents write is the sole permission and is required to create the commit
