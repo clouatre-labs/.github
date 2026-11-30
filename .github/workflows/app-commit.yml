@@ -51,7 +51,10 @@ jobs:
   commit:
     name: Commit changes
     runs-on: ${{ inputs.runner-label }}
-    permissions: {}
+    # contents: read lets the checkout clone a private caller; the write is
+    # done with the App token. Callers must grant at least this permission.
+    permissions:
+      contents: read
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

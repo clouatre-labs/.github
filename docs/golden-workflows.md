@@ -121,6 +121,8 @@ Onboarding a repository:
         ORG_APP_PRIVATE_KEY: ${{ secrets.ORG_APP_PRIVATE_KEY }}
   ```
 
+  The calling job must grant `permissions: contents: read` (the golden only
+  lowers it): without it the checkout of a private repository fails.
   `prepare-command` runs unquoted through an `env:` block: one command with
   arguments, no pipes or redirects. The value is authored in the caller's own
   workflow file; the App token is minted only after the command succeeded.
