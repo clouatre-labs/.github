@@ -35,9 +35,10 @@ jobs:
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-bin }}
         run: |
+          pinned=$(grep -A3 '^  version:' actions/setup-chrome/action.yml | grep default: | cut -d"'" -f2)
           version="$("$CHROME_BIN" --version)"
-          echo "$version"
-          [[ "$version" == "Chrome for Testing "* ]]
+          echo "$version (pinned $pinned)"
+          [[ "$version" == *" $pinned" ]]
 
   ci-result:
     name: CI Result
