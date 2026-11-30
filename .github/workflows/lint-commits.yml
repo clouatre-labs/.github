@@ -38,15 +38,31 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Callers pass the pull_request payload SHAs, which are empty on push
+      # (squash-merged PRs): fall back to the push's before and after, so a
+      # caller needs no per-event expressions (clouatre-labs/.github#95).
+      # Callers pass the pull_request payload SHAs, which are empty on push
+      # (squash-merged PRs): fall back to the push's before and after, so a
+      # caller needs no per-event expressions (clouatre-labs/.github#95).
       - name: Fetch pinned head SHA
         env:
-          HEAD_SHA: ${{ inputs.head-sha }}
+          HEAD_SHA: ${{ inputs.head-sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
         # The pull/N/merge ref can be rebuilt or removed if the PR is
         # squash-merged or force-pushed while this job runs, dropping
         # head-sha from the checkout and making commitlint fail with
-        # "Invalid revision range". Fetch the pinned SHA directly; GitHub
-        # allows fetching arbitrary commit SHAs.
-        run: git fetch origin "$HEAD_SHA"
+        # "Invalid revision range". Fetch the pinned SHA when it is not in
+        # the checkout already; the checkout keeps no credentials, so the
+        # fetch authenticates with the job token, as private callers need
+        # (clouatre-labs/.github#127).
+        run: |
+          if git cat-file -e "$HEAD_SHA^{commit}" 2> /dev/null; then
+            echo "$HEAD_SHA is in the checkout; no fetch needed."
+            exit 0
+          fi
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch origin "$HEAD_SHA"
+
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -71,7 +87,7 @@ jobs:
             @commitlint/config-conventional@21.2.0
       - name: Validate commit messages
         env:
-          BASE_SHA: ${{ inputs.base-sha }}
+          BASE_SHA: ${{ inputs.base-sha || github.event.before }}
           HEAD_SHA: ${{ inputs.head-sha }}
         run: |
           npx commitlint \

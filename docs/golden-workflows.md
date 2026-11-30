@@ -3,6 +3,11 @@
 This org standardizes CI through reusable golden workflows in
 `clouatre-labs/.github`:
 
+- `lint-commits.yml` - commitlint over the caller's commit range. Callers pass
+  the `pull_request` SHAs; on `push` they are empty and the golden falls
+  back to the push's `before` and `after`, so no caller needs per-event
+  expressions. The head SHA is fetched with the job token only when the
+  checkout does not already hold it (private callers).
 - `app-commit.yml` - commits a job's working-tree changes to the caller's
   branch as the org GitHub App (see App commits below).
 - `security-lint.yml` / `security-lint-sarif.yml` - secret scanning
