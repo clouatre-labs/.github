@@ -58,9 +58,12 @@ runner-policy audit.
 
 ## App commits (`app-commit.yml`)
 
-Runs after the steps that modify files in the caller job, and commits whatever
-changed under `paths` to the caller's branch through the GraphQL
-`createCommitOnBranch` mutation, authenticated as the org GitHub App. The
+Checks out the caller repository, runs the caller's `prepare-command` (the
+command that generates the files) and commits whatever changed under `paths`
+to the caller's branch through the GraphQL `createCommitOnBranch` mutation,
+authenticated as the org GitHub App. A called workflow is its own job on a
+fresh runner, so the generation must happen inside it; files written by the
+calling job never reach it. The
 commit is GitHub-signed (satisfies required-signature rulesets) and its push
 triggers CI, unlike `GITHUB_TOKEN` pushes. `scripts/app-commit.py` does the
 work: it exits 0 without an API call when nothing changed, sends additions
@@ -68,7 +71,8 @@ work: it exits 0 without an API call when nothing changed, sends additions
 writing, retries once when the branch moved (STALE_DATA) and fails non-zero
 on any GraphQL error.
 
-Inputs: `paths` (required), `message` (required), `app-client-id` (required,
+Inputs: `paths` (required), `message` (required), `prepare-command`
+(optional), `app-client-id` (required,
 pass `vars.ORG_APP_CLIENT_ID`), `runner-label` (default `ubuntu-26.04-arm`,
 subject to the runner policy above). Secret: `ORG_APP_PRIVATE_KEY` (required).
 The App token is scoped to the calling repository with `contents: write` only.
@@ -99,10 +103,27 @@ lines:
 
 Onboarding a repository:
 
-- Add a job that uses this repo's `.github/workflows/app-commit.yml` pinned
-  to a full commit SHA, passing `paths`, `message`, `app-client-id`, and the
-  `ORG_APP_PRIVATE_KEY` secret, after the job's steps that produce the files.
-  Nothing else: no org settings change, no environment.
+- Add one job that uses this repo's `.github/workflows/app-commit.yml` pinned
+  to a full commit SHA, passing `prepare-command` (the command that writes the
+  files), `paths`, `message`, `app-client-id` and the `ORG_APP_PRIVATE_KEY`
+  secret. Nothing else: no org settings change, no environment, no artifact.
+
+  ```yaml
+    commit:
+      uses: clouatre-labs/.github/.github/workflows/app-commit.yml@<full SHA>
+      with:
+        prepare-command: python3 -m pipeline
+        paths: web/data
+        message: chore(data): refresh menus
+        app-client-id: ${{ vars.ORG_APP_CLIENT_ID }}
+        runner-label: oci-arm
+      secrets:
+        ORG_APP_PRIVATE_KEY: ${{ secrets.ORG_APP_PRIVATE_KEY }}
+  ```
+
+  `prepare-command` runs unquoted through an `env:` block: one command with
+  arguments, no pipes or redirects. The value is authored in the caller's own
+  workflow file; the App token is minted only after the command succeeded.
 - The workflow sets no `environment`. Public repos that want a reviewer gate
   may set their own environment on the calling job.
 
