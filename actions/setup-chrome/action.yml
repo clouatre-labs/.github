@@ -1,0 +1,39 @@
+# Installs a pinned Chrome for Testing chrome-headless-shell and exports
+# CHROME_BIN. For jobs that drive a headless browser from the standard
+# library: no npm, no Playwright. Always downloads the pinned binary; never
+# trusts a Chrome found on PATH (Ubuntu's chromium-browser is a snap wrapper
+# the oci-arm runner user cannot run). Chrome for Testing publishes no
+# checksums, so each SHA256 below was computed from the archive named by
+# `version`; bump all three inputs together.
+name: Setup Chrome for Testing
+description: >-
+  Install a pinned, SHA256-verified chrome-headless-shell (Chrome for
+  Testing) and export CHROME_BIN. Linux aarch64 and x86_64.
+inputs:
+  version:
+    description: Chrome for Testing version.
+    required: false
+    default: '158.0.8127.88'
+  sha256-linux-arm64:
+    description: SHA256 of chrome-headless-shell-linux-arm64.zip at `version`.
+    required: false
+    default: 9f89b7ef6574e4bbf6ddda9f17f1fab5626e93d6f7d852653232d0d3554df975
+  sha256-linux64:
+    description: SHA256 of chrome-headless-shell-linux64.zip at `version`.
+    required: false
+    default: 63401333cc587645bfaeea7f0c90958b327d249251e23954a47f30112ca23d5b
+outputs:
+  chrome-bin:
+    description: Absolute path of the chrome-headless-shell binary (also exported as CHROME_BIN).
+    value: ${{ steps.install.outputs.chrome-bin }}
+runs:
+  using: composite
+  steps:
+    - name: Install chrome-headless-shell
+      id: install
+      shell: bash
+      env:
+        SETUP_CHROME_VERSION: ${{ inputs.version }}
+        SETUP_CHROME_SHA256_LINUX_ARM64: ${{ inputs.sha256-linux-arm64 }}
+        SETUP_CHROME_SHA256_LINUX64: ${{ inputs.sha256-linux64 }}
+      run: '"${GITHUB_ACTION_PATH}/install.sh"'
