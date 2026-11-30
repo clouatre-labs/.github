@@ -10,6 +10,9 @@ This org standardizes CI through reusable golden workflows in
   uploads zizmor findings to code scanning.
 - `runner-watchdog.yml` - alerts when `oci-arm` runs stay queued past 20
   minutes; runs on GitHub-hosted runners so it works when self-hosted is down.
+- `actions/setup-chrome` - composite action that installs a pinned,
+  SHA256-verified Chrome for Testing `chrome-headless-shell` and exports
+  `CHROME_BIN` (see Setup Chrome below).
 
 ## Design rules
 
@@ -25,12 +28,16 @@ This org standardizes CI through reusable golden workflows in
   secret map with `required: true` so a missing secret fails loudly.
 - SARIF publishing happens only in golden workflows; fleet repo stubs never
   upload SARIF directly.
+- Golden workflows are reusable via `workflow_call` with a `runner_label`
+  input when they are whole jobs; a tool install that belongs inside a job is
+  a composite action under `actions/<name>/action.yml`.
 - Golden workflow pin alignment is audited weekly by
   `golden-drift-audit.yml` in this repo: it diffs every public repo's
-  `*.yml@SHA` pins against the latest commit touching each golden file and,
+  `.github/workflows/*.yml@SHA` and `actions/*/action.yml@SHA` pins against
+  the latest commit touching each golden file and,
   on drift, opens one issue per drifted repo and fails so CI Result goes
   red. Remediation is manual (GPG-signed commits); the org Renovate preset
-  handles routine bumps between audits.
+  handles routine bumps between audits, for private repos too.
 
 ## Org dependency contract
 
@@ -152,6 +159,35 @@ Key rotation (one place, zero downtime): generate a second private key on the
 App (an App may hold several), run
 `gh secret set ORG_APP_PRIVATE_KEY --org clouatre-labs --visibility all` with
 the new PEM, confirm one caller run, then delete the old key on the App.
+
+## Setup Chrome (`actions/setup-chrome`)
+
+One step for a job that drives a headless browser from the standard library
+(no npm, no Playwright; jobs with Playwright keep `playwright install`):
+
+```yaml
+      - uses: clouatre-labs/.github/actions/setup-chrome@<full SHA>
+      - run: python3 scripts/smoke.py   # reads CHROME_BIN
+```
+
+- Always downloads the pinned `chrome-headless-shell` to `RUNNER_TEMP`; never
+  trusts a Chrome on PATH. The bare `oci-arm` image has none, and Ubuntu's
+  `chromium-browser` is a snap wrapper the runner user cannot run.
+- Installs the runtime libraries through `apt-get` (with `sudo` when present)
+  only when the binary does not start, so hosted images skip `apt`.
+- Chrome for Testing publishes no checksums. `version`, `sha256-linux-arm64`
+  and `sha256-linux64` are the action's defaults; bump the three together,
+  computing each SHA256 from the archive at
+  `https://storage.googleapis.com/chrome-for-testing-public/<version>/<platform>/chrome-headless-shell-<platform>.zip`,
+  and cross-check the version against
+  `https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json`.
+  A job may override the inputs to test another version.
+- Output `chrome-bin` is the binary path; `CHROME_BIN` is exported for later
+  steps. Linux aarch64 and x86_64 only. `unzip`, `curl` and `sha256sum` must
+  exist (they do on hosted images and on the `oci-arm` host).
+- The action runs on every pull request here (`ci-result.yml`, job Setup
+  Chrome) against the hosted image; `tests/test_setup_chrome.py` covers the
+  install script's checksum failure.
 
 ## Gotchas
 

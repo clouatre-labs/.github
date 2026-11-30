@@ -13,11 +13,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Exercises actions/setup-chrome at this commit on a hosted image: the
+  # download, checksum and unzip path (the library install runs only when the
+  # binary does not start, as on the bare oci-arm image).
+  setup-chrome:
+    name: Setup Chrome
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -p 'test_setup_chrome.py'
+      - name: Install chrome-headless-shell
+        id: chrome
+        uses: ./actions/setup-chrome
+      - name: Binary reports its version
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-bin }}
+        run: |
+          version="$("$CHROME_BIN" --version)"
+          echo "$version"
+          [[ "$version" == "Chrome for Testing "* ]]
+
   ci-result:
     name: CI Result
     runs-on: ubuntu-26.04-arm
+    needs: [setup-chrome]
     if: always()
     permissions: {}
     steps:
       - name: All checks passed
-        run: echo "CI Result passed."
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          if [[ "$FAILED" == "true" ]]; then
+            echo "::error::One or more jobs failed or were cancelled."
+            exit 1
+          fi
+          echo "CI Result passed."

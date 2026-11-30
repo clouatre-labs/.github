@@ -1,8 +1,8 @@
 # Golden workflow pin drift audit for the organization.
 # Methodology: docs/golden-workflows.md
 # Compares every public repo's `clouatre-labs/.github/.github/workflows/*.yml@SHA`
-# pins against the latest commit SHA touching each golden file on this repo's
-# main branch. On drift, opens one issue per drifted repo listing the stale
+# and `clouatre-labs/.github/actions/*/action.yml@SHA` pins against the latest
+# commit SHA touching each golden file on this repo's main branch. On drift, opens one issue per drifted repo listing the stale
 # pins and fails so CI Result goes red; remediation (signed commits) is
 # manual by design - the org ruleset rejects unsigned API commits.
 name: Golden Drift Audit
@@ -34,7 +34,11 @@ jobs:
         run: |
           for f in $(gh api "repos/$ORG/.github/contents/.github/workflows" --jq '.[].name' | grep '\.yml$'); do
             sha=$(gh api "repos/$ORG/.github/commits?sha=main&path=.github/workflows/$f&per_page=1" --jq '.[0].sha')
-            echo "$f $sha" >> golden-shas.txt
+            echo ".github/workflows/$f $sha" >> golden-shas.txt
+          done
+          for d in $(gh api "repos/$ORG/.github/contents/actions" --jq '.[].name' 2>/dev/null); do
+            sha=$(gh api "repos/$ORG/.github/commits?sha=main&path=actions/$d/action.yml&per_page=1" --jq '.[0].sha')
+            echo "actions/$d/action.yml $sha" >> golden-shas.txt
           done
           cat golden-shas.txt
 
@@ -54,9 +58,9 @@ jobs:
                 -q '.[] | select(.visibility=="PUBLIC" and (.isArchived|not)) | .name' | sort); do
               for wf in $(GH_TOKEN="$token" gh api "repos/$org/$repo/contents/.github/workflows" --jq '.[].name' 2>/dev/null); do
                 GH_TOKEN="$token" gh api "repos/$org/$repo/contents/.github/workflows/$wf?ref=main" --jq .content | base64 -d \
-                  | grep -oE "$ORG/\.github/\.github/workflows/[A-Za-z0-9-]+\.yml@[0-9a-f]{40}" \
+                  | grep -oE "$ORG/\.github/(\.github/workflows/[A-Za-z0-9-]+\.yml|actions/[a-z0-9-]+/action\.yml)@[0-9a-f]{40}" \
                   | while read -r pin; do
-                      file=${pin##*/}; file=${file%%@*}; sha=${pin##*@}
+                      file=${pin#"$ORG/.github/"}; file=${file%@*}; sha=${pin##*@}
                       want=$(awk -v f="$file" '$1==f{print $2}' golden-shas.txt)
                       [ -n "$want" ] || echo "UNKNOWN golden file $file in $org/$repo/$wf" >> drift-report.txt
                       if [ -n "$want" ] && [ "$sha" != "$want" ]; then
