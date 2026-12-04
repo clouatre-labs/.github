@@ -39,22 +39,17 @@ App credentials used by automation workflows (`ORG_APP_PRIVATE_KEY` and
 issues, pull requests, and contents writes across the organization.
 
 Audit finding MED-4 split the scheduled path in
-`.github/workflows/apply-org-settings.yml` into two jobs:
-
-- The six-hourly `audit` job runs unprivileged (dry-run, no environment), so it
-  cannot access `org-app` secrets and only reports drift.
-- The privileged `apply` job runs only on push to `main` (touching
-  `safe-settings/**`) or on manual dispatch, and targets the `org-app`
-  environment, which now requires review by the
-  @clouatre-labs/security-reviewers team. Admins cannot bypass the review gate
-  (`can_admins_bypass: false`).
-
-Requiring reviewers was previously rejected in dotfiles#1021 because it would
-stall the six-hourly cron. That objection no longer applies: the cron no longer
-uses the privileged environment, so reviews are only requested when a real
-apply is about to run. This is preferable to the prior state, where
-organization-level secrets were readable by every scheduled run without any
-human review.
+`.github/workflows/apply-org-settings.yml` into two jobs: an unprivileged
+`audit` job (dry-run, no environment) and a privileged `apply` job that
+targets the `org-app` environment. The split is kept. The reviewer gate that
+MED-4 added in front of `apply` was removed on purpose: this organization has
+a single human actor, so a required review only ever blocked the owner, and
+because the schedule was excluded from `apply`, repositories created between
+pushes silently drifted from the desired state (two repos in Nov 2026). The
+schedule now runs `apply` directly. It executes the same committed script with
+the same App token as the push path, so it grants no new capability; it only
+re-applies the committed desired state. The dry-run
+`audit` job remains available through manual dispatch.
 
 ### OrganizationAdmin bypass-always on org rulesets (INFO-1)
 

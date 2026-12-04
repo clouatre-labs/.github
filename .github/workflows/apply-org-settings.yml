@@ -38,11 +38,11 @@ jobs:
           annotations: true
           min-severity: high
 
-  # Audit job: read-only drift report. Runs on the schedule and on manual
-  # dispatch with dry_run=true. No environment, so org-app secrets are not
-  # available and the run cannot mutate anything (audit MED-4).
+  # Audit job: read-only report. Runs only on manual dispatch with
+  # dry_run=true. No environment, so org-app secrets are not available and
+  # the run cannot mutate anything.
   audit:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == true)
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == true
     runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
@@ -63,11 +63,11 @@ jobs:
           chmod +x scripts/apply-org-settings.sh
           scripts/apply-org-settings.sh "$DRY_RUN"
 
-  # Apply job: privileged. Runs on push to main and on manual dispatch with
-  # dry_run=false. Uses the org-app environment, which requires review by the
-  # @clouatre-labs/security-reviewers team (reviewers added out-of-band).
+  # Apply job: privileged. Runs on every trigger (push to main touching
+  # safe-settings/**, the six-hourly schedule, and manual dispatch). The
+  # schedule re-applies the committed script so new repos converge without a
+  # manual step; see SECURITY.md (apply-org-settings).
   apply:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true)
     runs-on: ubuntu-26.04-arm
     environment: org-app
     steps:
