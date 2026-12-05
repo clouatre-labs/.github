@@ -166,7 +166,9 @@ jobs:
     # public repos are a security risk). Enforcement is layered: the
     # oci-arm-private runner group restricts which repos can use the self-hosted
     # runners at all, and this job fails any PR introducing a violating label.
-    runs-on: ubuntu-26.04-arm
+    # The audit only reads workflow files and the repo visibility API, so it runs
+    # on the caller's label like the other jobs (no hosted requirement).
+    runs-on: ${{ inputs.label }}
     timeout-minutes: 5
     permissions:
       contents: read

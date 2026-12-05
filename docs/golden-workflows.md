@@ -12,9 +12,12 @@ This org standardizes CI through reusable golden workflows in
   branch as the org GitHub App (see App commits below).
 - `security-lint.yml` / `security-lint-sarif.yml` - secret scanning
   (TruffleHog), zizmor audit, REUSE compliance, markdownlint; `-sarif` also
-  uploads zizmor findings to code scanning.
+  uploads zizmor findings to code scanning. Every job, including the
+  `runner-policy` audit, runs on the caller's `label` input (default
+  `oci-arm`); the audit only reads workflow files and the visibility API.
 - `runner-watchdog.yml` - alerts when `oci-arm` runs stay queued past 20
-  minutes; runs on GitHub-hosted runners so it works when self-hosted is down.
+  minutes; takes a `label` input (default `ubuntu-26.04-arm`, hosted, so it
+  works when self-hosted is down; private callers pass `oci-arm`).
 - `actions/setup-chrome` - composite action that installs a pinned,
   SHA256-verified Chrome for Testing `chrome-headless-shell` and exports
   `CHROME_BIN` (see Setup Chrome below).

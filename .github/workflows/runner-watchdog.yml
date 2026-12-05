@@ -5,10 +5,11 @@ name: Runner Watchdog
 # (queued > 20 minutes). A stalled runner has no native fallback: jobs queue
 # indefinitely until the runner returns (systemd auto-restarts it in minutes;
 # OCI outages need manual intervention). This workflow makes the stall visible
-# instead of silent. It runs on a GitHub-hosted runner so it works when the
-# self-hosted runner is dead. Scheduled workflows can themselves be delayed or
-# dropped under GitHub load (documented); treat this as best-effort signal,
-# not SLA.
+# instead of silent. It defaults to a GitHub-hosted runner so it works when the
+# self-hosted runner is dead; private callers pass label: oci-arm to avoid
+# hosted spend (trade-off: it then cannot alert while that runner is down).
+# Scheduled workflows can themselves be delayed or dropped under GitHub load
+# (documented); treat this as best-effort signal, not SLA.
 #
 # The GH API calls retry transient errors (5xx, network) so a GitHub blip does
 # not fail the watchdog itself. Only runs created in the last 24h window are
@@ -17,13 +18,19 @@ name: Runner Watchdog
 
 on:
   workflow_call:
+    inputs:
+      label:
+        description: oci-arm for private callers; ubuntu-26.04-arm when the watchdog must run while self-hosted runners are down
+        required: false
+        type: string
+        default: ubuntu-26.04-arm
 
 permissions:
   actions: read
 
 jobs:
   watchdog:
-    runs-on: ubuntu-26.04-arm
+    runs-on: ${{ inputs.label }}
     timeout-minutes: 5
     steps:
       - name: Detect stalled runs
