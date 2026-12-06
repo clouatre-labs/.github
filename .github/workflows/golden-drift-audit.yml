@@ -1,6 +1,7 @@
 # Golden workflow pin drift audit for the organization.
 # Methodology: docs/golden-workflows.md
-# Compares every public repo's `clouatre-labs/.github/.github/workflows/*.yml@SHA`
+# Compares every repo's (public, plus private once ORG_READ_PAT is set)
+# `clouatre-labs/.github/.github/workflows/*.yml@SHA`
 # and `clouatre-labs/.github/actions/*/action.yml@SHA` pins against the latest
 # commit SHA touching each golden file on this repo's main branch. On drift, opens one issue per drifted repo listing the stale
 # pins and fails so CI Result goes red; remediation (signed commits) is
@@ -29,6 +30,9 @@ jobs:
       ORG: clouatre-labs
       APTU_DEV_ORG: aptu-dev
       APTU_DEV_TOKEN: ${{ secrets.APTU_DEV_PAT }}
+      # The GITHUB_TOKEN sees public repos only; a fine-grained token with
+      # read-only Contents access to all org repos adds the private ones.
+      ORG_READ_TOKEN: ${{ secrets.ORG_READ_PAT || github.token }}
     steps:
       - name: Resolve golden SHAs
         run: |
@@ -55,7 +59,7 @@ jobs:
               return 0
             fi
             for repo in $(GH_TOKEN="$token" gh repo list "$org" --limit 100 --json name,visibility,isArchived \
-                -q '.[] | select(.visibility=="PUBLIC" and (.isArchived|not)) | .name' | sort); do
+                -q '.[] | select(.isArchived|not) | .name' | sort); do
               for wf in $(GH_TOKEN="$token" gh api "repos/$org/$repo/contents/.github/workflows" --jq '.[].name' 2>/dev/null); do
                 GH_TOKEN="$token" gh api "repos/$org/$repo/contents/.github/workflows/$wf?ref=main" --jq .content | base64 -d \
                   | grep -oE "$ORG/\.github/(\.github/workflows/[A-Za-z0-9-]+\.yml|actions/[a-z0-9-]+/action\.yml)@[0-9a-f]{40}" \
@@ -71,7 +75,7 @@ jobs:
             done
           }
           : > drift-report.txt
-          audit_org "$ORG" "$GH_TOKEN"
+          audit_org "$ORG" "$ORG_READ_TOKEN"
           audit_org "$APTU_DEV_ORG" "$APTU_DEV_TOKEN"
           if [ -s drift-report.txt ]; then
             cat drift-report.txt

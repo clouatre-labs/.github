@@ -40,12 +40,14 @@ This org standardizes CI through reusable golden workflows in
   input when they are whole jobs; a tool install that belongs inside a job is
   a composite action under `actions/<name>/action.yml`.
 - Golden workflow pin alignment is audited weekly by
-  `golden-drift-audit.yml` in this repo: it diffs every public repo's
+  `golden-drift-audit.yml` in this repo: it diffs every repo's
   `.github/workflows/*.yml@SHA` and `actions/*/action.yml@SHA` pins against
   the latest commit touching each golden file and,
   on drift, opens one issue per drifted repo and fails so CI Result goes
   red. Remediation is manual (GPG-signed commits); the org Renovate preset
-  handles routine bumps between audits, for private repos too.
+  handles routine bumps between audits. The audit sees private repos only
+  when the `ORG_READ_PAT` repo secret holds a token with read access to
+  them; with `GITHUB_TOKEN` alone it covers public repos.
 
 ## Org dependency contract
 
