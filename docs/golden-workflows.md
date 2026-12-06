@@ -41,15 +41,27 @@ This org standardizes CI through reusable golden workflows in
 - Golden workflows are reusable via `workflow_call` with a `runner_label`
   input when they are whole jobs; a tool install that belongs inside a job is
   a composite action under `actions/<name>/action.yml`.
+- Golden workflow pins end with a `# main` version comment
+  (`uses: clouatre-labs/.github/.github/workflows/x.yml@<sha> # main`). Renovate
+  disables a pin that is a bare SHA without a version comment
+  (`skipReason: unversioned-reference`), so without the comment nothing
+  updates the pin. With it, the org Renovate preset follows this repo's
+  `main` head and opens one grouped, auto-merged `digest` PR per repo when
+  the head moves. zizmor reports a `# main` pin that lags `main` as
+  `ref-version-mismatch`, so each caller lists its stub files under the
+  `ref-version-mismatch` and `stale-action-refs` ignores in
+  `.github/zizmor.yml`.
 - Golden workflow pin alignment is audited weekly by
-  `golden-drift-audit.yml` in this repo for public repositories: it diffs
+  `golden-drift-audit.yml` in this repo for public repositories: it compares
   each public repo's `.github/workflows/*.yml@SHA` and `actions/*@SHA` pins
-  against the latest commit touching each golden file and, on drift, opens
-  one issue per drifted repo and fails so CI Result goes red. Remediation is
-  manual (GPG-signed commits); the org Renovate preset handles routine bumps
-  between audits. Private repositories are audited separately from a private
-  ops workflow using a short-lived org GitHub App token so private repository
-  names and workflow paths never appear in public Actions logs.
+  against the head commit of this repo's `main` branch (the target Renovate
+  follows) and reports pins without `# main` as untracked. On either, it
+  opens one issue per affected repo and fails so CI Result goes red.
+  Remediation is manual (GPG-signed commits); Renovate handles routine bumps
+  between audits. Private repositories are
+  audited separately from a private ops workflow using a short-lived org
+  GitHub App token so private repository names and workflow paths never
+  appear in public Actions logs.
 
 ## Org dependency contract
 
@@ -71,9 +83,11 @@ drifted). Rules that keep that dependency headache-free:
 
 Inventory the org's repositories, copy the golden workflows into the org
 `.github` repo, open one stub PR per repo (weekly cron, `workflow_dispatch`,
-minimal permissions, job `uses` the org `.github` workflow at a full commit SHA),
-squash-merge on green; drift self-heals via org Renovate preset pinning and the
-runner-policy audit.
+minimal permissions, job `uses` the org `.github` workflow at a full commit
+SHA with a trailing `# main` comment, and the stub files listed under the
+`ref-version-mismatch` and `stale-action-refs` ignores in
+`.github/zizmor.yml`), squash-merge on green; drift self-heals via org
+Renovate preset pinning and the runner-policy audit.
 
 ## App commits (`app-commit.yml`)
 
