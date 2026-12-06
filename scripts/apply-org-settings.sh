@@ -322,9 +322,10 @@ if [[ "${DRY_RUN}" == "true" ]]; then
   list_repos
   echo "--- desired org Actions permissions ---"
   echo "sha_pinning_required=true (allowed_actions=all, enabled_repositories=all)"
+  echo "default_workflow_permissions=read, can_approve_pull_request_reviews=false"
   echo "--- desired settings ---"
   echo "squash-only merges (COMMIT_OR_PR_TITLE / COMMIT_MESSAGES), auto-merge on,"
-  echo "delete branch on merge, wiki/projects/discussions off."
+  echo "delete branch on merge, wiki/projects/discussions off, public repos secret scanning + push protection on."
   echo "--- desired labels ---"
   echo "${LABELS_JSON}" | jq -r '.[] | "\(.name) #\(.color) \(.description)"'
   echo "--- community files (org-community/ -> .github/<name>) ---"
@@ -360,6 +361,17 @@ if [[ "$(gh api "orgs/${ORG}/actions/permissions" --jq '.sha_pinning_required' 2
   fi
 fi
 
+# Org-level default workflow permissions: read-only GITHUB_TOKEN and block PR
+# review approvals by Actions. Same App-token caveat as above.
+wf_perms="$(gh api "orgs/${ORG}/actions/permissions/workflow" --jq '[.default_workflow_permissions, (.can_approve_pull_request_reviews | tostring)] | join(",")' 2>/dev/null || true)"
+if [[ "${wf_perms}" != "read,false" ]]; then
+  echo "Enforcing org workflow permissions default=read, can_approve_pull_request_reviews=false (got: ${wf_perms:-unknown})"
+  if ! gh api -X PUT "orgs/${ORG}/actions/permissions/workflow" \
+    -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false; then
+    echo "WARNING: could not set org workflow permissions with this token. Re-run with an admin user token."
+  fi
+fi
+
 # Step-summary file for the community files sync section; created once.
 _COMMUNITY_SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 {
@@ -373,14 +385,32 @@ apply_repo() {
   local repo="$1"
   echo "=== ${repo} ==="
 
-  # Settings PATCH (name injected per repo).
+  # Settings PATCH (name injected per repo). Capture response to inspect
+  # visibility and secret scanning status without an extra GET call.
   local payload="${SETTINGS_PAYLOAD//__REPO_NAME__/${repo}}"
-  if ! echo "${payload}" | gh api --method PATCH "/repos/${ORG}/${repo}" \
-    --header "Content-Type: application/json" --input - >/dev/null; then
+  local repo_json
+  if ! repo_json="$(echo "${payload}" | gh api --method PATCH "/repos/${ORG}/${repo}" \
+    --header "Content-Type: application/json" --input -)"; then
     echo "FAILED: settings PATCH for ${repo}"
     return 1
   fi
   echo "settings patched."
+
+  # Public repos: enforce secret scanning + push protection (free on public
+  # repos; private repos on Team plan reject this field with 422).
+  local vis ss pp
+  vis="$(jq -r '.visibility // ""' <<<"${repo_json}")"
+  ss="$(jq -r '.security_and_analysis.secret_scanning.status // ""' <<<"${repo_json}")"
+  pp="$(jq -r '.security_and_analysis.secret_scanning_push_protection.status // ""' <<<"${repo_json}")"
+  if [[ "${vis}" == "public" && ( "${ss}" != "enabled" || "${pp}" != "enabled" ) ]]; then
+    if gh api --method PATCH "/repos/${ORG}/${repo}" \
+      --header "Content-Type: application/json" \
+      --input - <<< '{"security_and_analysis":{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}}' >/dev/null; then
+      echo "secret scanning + push protection enabled."
+    else
+      echo "WARNING: could not enable secret scanning on public repo ${repo}."
+    fi
+  fi
 
   # Labels: POST for new labels; on 422 (already exists) PATCH by name with
   # color/description. Never DELETE any label.

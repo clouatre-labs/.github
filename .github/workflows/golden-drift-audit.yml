@@ -1,11 +1,12 @@
-# Golden workflow pin drift audit for the organization.
+# Golden workflow pin drift audit for public organization repositories.
 # Methodology: docs/golden-workflows.md
-# Compares every repo's (public, plus private once ORG_READ_PAT is set)
-# `clouatre-labs/.github/.github/workflows/*.yml@SHA`
-# and `clouatre-labs/.github/actions/*/action.yml@SHA` pins against the latest
-# commit SHA touching each golden file on this repo's main branch. On drift, opens one issue per drifted repo listing the stale
-# pins and fails so CI Result goes red; remediation (signed commits) is
-# manual by design - the org ruleset rejects unsigned API commits.
+# Compares every public repo's `clouatre-labs/.github/.github/workflows/*.yml@SHA`
+# and `clouatre-labs/.github/actions/*@SHA` pins against the latest commit SHA
+# touching each golden file on this repo's main branch. Private repos are
+# audited separately from a private ops workflow so private repo names never
+# appear in public Actions logs. On drift, opens one issue per drifted repo
+# listing the stale pins and fails so CI Result goes red; remediation (signed
+# commits) is manual by design - the org ruleset rejects unsigned API commits.
 name: Golden Drift Audit
 
 on:
@@ -13,9 +14,7 @@ on:
     - cron: "23 6 * * 1"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  issues: write
+permissions: {}
 
 jobs:
   audit:
@@ -24,31 +23,26 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      issues: write
     env:
       GH_TOKEN: ${{ github.token }}
       ORG: clouatre-labs
       APTU_DEV_ORG: aptu-dev
       APTU_DEV_TOKEN: ${{ secrets.APTU_DEV_PAT }}
-      # The GITHUB_TOKEN sees public repos only; a fine-grained token with
-      # read-only Contents access to all org repos adds the private ones.
-      ORG_READ_TOKEN: ${{ secrets.ORG_READ_PAT || github.token }}
     steps:
       - name: Resolve golden SHAs
         run: |
+          : > golden-shas.txt
           for f in $(gh api "repos/$ORG/.github/contents/.github/workflows" --jq '.[].name' | grep '\.yml$'); do
             sha=$(gh api "repos/$ORG/.github/commits?sha=main&path=.github/workflows/$f&per_page=1" --jq '.[0].sha')
             echo ".github/workflows/$f $sha" >> golden-shas.txt
           done
           for d in $(gh api "repos/$ORG/.github/contents/actions" --jq '.[].name' 2>/dev/null); do
-            sha=$(gh api "repos/$ORG/.github/commits?sha=main&path=actions/$d/action.yml&per_page=1" --jq '.[0].sha')
-            echo "actions/$d/action.yml $sha" >> golden-shas.txt
+            sha=$(gh api "repos/$ORG/.github/commits?sha=main&path=actions/$d&per_page=1" --jq '.[0].sha')
+            echo "actions/$d $sha" >> golden-shas.txt
           done
           cat golden-shas.txt
 
       - name: Compare fleet pins
-        env:
-          APTU_DEV_TOKEN: ${{ secrets.APTU_DEV_PAT }}
         run: |
           audit_org() {
             local org=$1 token=$2
@@ -59,12 +53,12 @@ jobs:
               return 0
             fi
             for repo in $(GH_TOKEN="$token" gh repo list "$org" --limit 100 --json name,visibility,isArchived \
-                -q '.[] | select(.isArchived|not) | .name' | sort); do
+                -q '.[] | select((.isArchived|not) and .visibility=="PUBLIC") | .name' | sort); do
               for wf in $(GH_TOKEN="$token" gh api "repos/$org/$repo/contents/.github/workflows" --jq '.[].name' 2>/dev/null); do
                 GH_TOKEN="$token" gh api "repos/$org/$repo/contents/.github/workflows/$wf?ref=main" --jq .content | base64 -d \
-                  | grep -oE "$ORG/\.github/(\.github/workflows/[A-Za-z0-9-]+\.yml|actions/[a-z0-9-]+/action\.yml)@[0-9a-f]{40}" \
+                  | grep -oE "$ORG/\.github/(\.github/workflows/[A-Za-z0-9-]+\.yml|actions/[a-z0-9-]+(/action\.yml)?)@[0-9a-f]{40}" \
                   | while read -r pin; do
-                      file=${pin#"$ORG/.github/"}; file=${file%@*}; sha=${pin##*@}
+                      file=${pin#"$ORG/.github/"}; file=${file%@*}; file=${file%/action.yml}; sha=${pin##*@}
                       want=$(awk -v f="$file" '$1==f{print $2}' golden-shas.txt)
                       [ -n "$want" ] || echo "UNKNOWN golden file $file in $org/$repo/$wf" >> drift-report.txt
                       if [ -n "$want" ] && [ "$sha" != "$want" ]; then
@@ -75,19 +69,44 @@ jobs:
             done
           }
           : > drift-report.txt
-          audit_org "$ORG" "$ORG_READ_TOKEN"
+          audit_org "$ORG" "$GH_TOKEN"
           audit_org "$APTU_DEV_ORG" "$APTU_DEV_TOKEN"
           if [ -s drift-report.txt ]; then
             cat drift-report.txt
             exit 1
           fi
-          echo "Zero drift across fleet pins."
+          echo "Zero drift across public fleet pins."
+
+      - name: Mint GitHub App token for issue creation
+        if: failure()
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0 # zizmor: ignore[github-app] scoped to owner clouatre-labs with permission-issues write only; GITHUB_TOKEN cannot open drift issues in other org repositories
+        id: app-token
+        with:
+          client-id: ${{ vars.ORG_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ORG_APP_PRIVATE_KEY }}
+          owner: clouatre-labs
+          permission-issues: write
 
       - name: Open drift issues
         if: failure()
+        env:
+          ORG_ISSUES_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
+          title="ci: golden workflow pin drift detected"
           while IFS='|' read -r org repo; do
-            pins=$(grep "^$org|$repo|" drift-report.txt | while IFS='|' read -r _ wf f got want; do
+            [ -n "$repo" ] || continue
+            if [ "$org" = "$APTU_DEV_ORG" ]; then
+              token="$APTU_DEV_TOKEN"
+            else
+              token="$ORG_ISSUES_TOKEN"
+            fi
+            [ -n "$token" ] || continue
+            existing=$(GH_TOKEN="$token" gh issue list -R "$org/$repo" --state open --search "$title in:title" --json number --jq 'length' 2>/dev/null || echo 0)
+            if [ "$existing" -gt 0 ]; then
+              echo "Skipping $org/$repo: open drift issue already exists"
+              continue
+            fi
+            pins=$(grep "^$org|$repo|" drift-report.txt | while IFS='|' read -r _ _ wf f got want; do
               echo "- \`$f\` pinned to \`${got:0:12}\` in \`$wf\`, latest golden is \`${want:0:12}\`"
             done)
             {
@@ -97,15 +116,9 @@ jobs:
               echo ""
               echo "Remediation: bump each pin to the listed golden SHA and push a GPG-signed, DCO-signed commit (API commits are unsigned and rejected by the org ruleset)."
             } > body.md
-            if [ "$org" = "$APTU_DEV_ORG" ]; then
-              GH_TOKEN="$APTU_DEV_TOKEN" gh issue create -R "$org/$repo" \
-                --title "ci: golden workflow pin drift detected" \
-                --body-file body.md || true
-            else
-              gh issue create -R "$org/$repo" \
-                --title "ci: golden workflow pin drift detected" \
-                --body-file body.md || true
-            fi
+            GH_TOKEN="$token" gh issue create -R "$org/$repo" \
+              --title "$title" \
+              --body-file body.md || true
           done < <(cut -d'|' -f1,2 drift-report.txt | sort -u)
 
   ci-result:
@@ -116,8 +129,10 @@ jobs:
     permissions: {}
     steps:
       - name: All checks passed
+        env:
+          AUDIT_RESULT: ${{ needs.audit.result }}
         run: |
-          if [ "${{ needs.audit.result }}" != "success" ]; then
+          if [ "$AUDIT_RESULT" != "success" ]; then
             echo "Drift audit found drift; see the audit job log and repo issues." >&2
             exit 1
           fi

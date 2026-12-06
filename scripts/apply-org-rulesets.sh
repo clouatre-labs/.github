@@ -210,7 +210,7 @@ TAG_IMMUTABILITY_PAYLOAD='{
   "conditions": {
     "ref_name": {
       "include": ["refs/tags/**"],
-      "exclude": []
+      "exclude": ["refs/tags/v[0-9]*.[0-9]*"]
     },
     "repository_name": {
       "include": ["~ALL"],
