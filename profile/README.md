@@ -29,6 +29,7 @@ Reproducible studies on LLM agents and pipelines, published with DOIs on Zenodo:
 - [prompt-repetition-experiments](https://github.com/clouatre-labs/prompt-repetition-experiments) — instruction repetition in LLM-agent pipelines (null results, reported)
 - [rag-reranking-benchmarks](https://github.com/clouatre-labs/rag-reranking-benchmarks) — latency cost of cross-encoder reranking
 - [reversibility-benchmark](https://github.com/clouatre-labs/reversibility-benchmark) — classifying irreversible agentic actions
+- [clouatre.ca experiments](https://clouatre.ca/experiments/) — data-first write-ups from the self-running Cloudflare Workers experiment bench in [clouatre-labs/clouatre.ca](https://github.com/clouatre-labs/clouatre.ca/tree/main/experiments)
 
 ## Tooling & Actions
 
@@ -39,4 +40,4 @@ Reproducible studies on LLM agents and pipelines, published with DOIs on Zenodo:
 ## Get in Touch
 
 - Open an issue or discussion in the relevant repository
-- Read and subscribe at [clouatre.ca](https://clouatre.ca)
+- Read and subscribe at [clouatre.ca](https://clouatre.ca); bench write-ups at [clouatre.ca/experiments](https://clouatre.ca/experiments/)
