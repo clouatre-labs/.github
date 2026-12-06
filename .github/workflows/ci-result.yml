@@ -40,10 +40,31 @@ jobs:
           echo "$version (pinned $pinned)"
           [[ "$version" == *" $pinned" ]]
 
+  # Exercises actions/setup-gh at this commit on a hosted image (download,
+  # checksum, extract); the oci-arm image takes the same path.
+  setup-gh:
+    name: Setup gh
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install gh
+        uses: ./actions/setup-gh
+      - name: Binary reports the pinned version
+        run: |
+          pinned=$(grep -A3 '^  version:' actions/setup-gh/action.yml | grep default: | cut -d"'" -f2)
+          version="$(gh --version | head -1)"
+          echo "$version (pinned $pinned)"
+          [[ "$version" == "gh version $pinned "* ]]
+
   ci-result:
     name: CI Result
     runs-on: ubuntu-26.04-arm
-    needs: [setup-chrome]
+    needs: [setup-chrome, setup-gh]
     if: always()
     permissions: {}
     steps:
