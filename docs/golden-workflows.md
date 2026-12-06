@@ -21,6 +21,8 @@ This org standardizes CI through reusable golden workflows in
 - `actions/setup-chrome` - composite action that installs a pinned,
   SHA256-verified Chrome for Testing `chrome-headless-shell` and exports
   `CHROME_BIN` (see Setup Chrome below).
+- `actions/setup-gh` - composite action that installs a pinned, SHA256-verified
+  `gh` CLI and adds it to PATH (see Setup gh below).
 
 ## Design rules
 
@@ -198,6 +200,28 @@ One step for a job that drives a headless browser from the standard library
 - The action runs on every pull request here (`ci-result.yml`, job Setup
   Chrome) against the hosted image; `tests/test_setup_chrome.py` covers the
   install script's checksum failure.
+
+## Setup gh (`actions/setup-gh`)
+
+One step for a job that needs `gh` on the `oci-arm` image (which has none);
+replaces the inline tarball step that `runner-watchdog.yml` and
+`security-lint.yml` used to carry:
+
+```yaml
+      - uses: clouatre-labs/.github/actions/setup-gh@<full SHA>
+```
+
+- Downloads `gh_<version>_<platform>.tar.gz` from the `cli/cli` release to
+  `RUNNER_TEMP`, verifies the SHA256 before extracting, and prepends
+  `RUNNER_TEMP/gh-cli/bin` to `PATH`. No caching, no outputs. A gh installed on
+  the runner host is unreviewed, so each job installs its own copy.
+- Inputs `version`, `sha256-linux-arm64` and `sha256-linux64` have defaults
+  (`2.106.1` at the time of writing); take the digests from the official
+  `gh_<version>_checksums.txt` release asset and bump all three together.
+- Callers in other repos must reference
+  `clouatre-labs/.github/actions/setup-gh@<full commit SHA>`, like any other
+  action here. Linux aarch64 and x86_64 only; needs `curl`, `tar` and
+  `sha256sum`.
 
 ## Gotchas
 

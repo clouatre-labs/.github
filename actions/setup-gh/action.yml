@@ -1,0 +1,32 @@
+# Installs a pinned gh CLI and adds it to PATH. The oci-arm runner image has
+# no gh, and a gh installed on the runner host is outside review, so each job
+# installs its own verified copy. SHA256 defaults below come from the official
+# `gh_<version>_checksums.txt` release asset; bump `version` and both digests
+# together.
+name: Setup gh
+description: >-
+  Install a pinned, SHA256-verified GitHub CLI (`gh`) and add it to PATH.
+  Linux aarch64 and x86_64.
+inputs:
+  version:
+    description: gh CLI version.
+    required: false
+    default: '2.106.1'
+  sha256-linux-arm64:
+    description: SHA256 of gh_<version>_linux_arm64.tar.gz.
+    required: false
+    default: b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024
+  sha256-linux64:
+    description: SHA256 of gh_<version>_linux_amd64.tar.gz.
+    required: false
+    default: 1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d
+runs:
+  using: composite
+  steps:
+    - name: Install gh
+      shell: bash
+      env:
+        SETUP_GH_VERSION: ${{ inputs.version }}
+        SETUP_GH_SHA256_LINUX_ARM64: ${{ inputs.sha256-linux-arm64 }}
+        SETUP_GH_SHA256_LINUX64: ${{ inputs.sha256-linux64 }}
+      run: "${{ github.action_path }}/install.sh"
