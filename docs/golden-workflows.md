@@ -42,14 +42,14 @@ This org standardizes CI through reusable golden workflows in
   input when they are whole jobs; a tool install that belongs inside a job is
   a composite action under `actions/<name>/action.yml`.
 - Golden workflow pin alignment is audited weekly by
-  `golden-drift-audit.yml` in this repo: it diffs every repo's
-  `.github/workflows/*.yml@SHA` and `actions/*/action.yml@SHA` pins against
-  the latest commit touching each golden file and,
-  on drift, opens one issue per drifted repo and fails so CI Result goes
-  red. Remediation is manual (GPG-signed commits); the org Renovate preset
-  handles routine bumps between audits. The audit sees private repos only
-  when the `ORG_READ_PAT` repo secret holds a token with read access to
-  them; with `GITHUB_TOKEN` alone it covers public repos.
+  `golden-drift-audit.yml` in this repo for public repositories: it diffs
+  each public repo's `.github/workflows/*.yml@SHA` and `actions/*@SHA` pins
+  against the latest commit touching each golden file and, on drift, opens
+  one issue per drifted repo and fails so CI Result goes red. Remediation is
+  manual (GPG-signed commits); the org Renovate preset handles routine bumps
+  between audits. Private repositories are audited separately from a private
+  ops workflow using a short-lived org GitHub App token so private repository
+  names and workflow paths never appear in public Actions logs.
 
 ## Org dependency contract
 
@@ -151,9 +151,9 @@ Onboarding a repository:
 
 Rules:
 
-- `github.event.repository.name` must be populated by the triggering event.
-  It is set for `push` and `workflow_dispatch`; `schedule` callers need a
-  wrapper workflow that dispatches with `workflow_dispatch`.
+- `github.event.repository.name` must be populated by the triggering event
+  (`push`, `workflow_dispatch`, and `schedule` all populate it, so scheduled
+  workflows can call `app-commit.yml` directly).
 - Pass `ORG_APP_PRIVATE_KEY` by name. `secrets: inherit` also works but hands
   every org secret the caller holds to the called workflow; keep the mapping
   explicit.
@@ -222,6 +222,26 @@ replaces the inline tarball step that `runner-watchdog.yml` and
   `clouatre-labs/.github/actions/setup-gh@<full commit SHA>`, like any other
   action here. Linux aarch64 and x86_64 only; needs `curl`, `tar` and
   `sha256sum`.
+
+## Cloudflare Workers deploys
+
+Cloudflare Workers does not yet support native GitHub Actions OIDC trusted
+publishing (`cloudflare/workers-sdk` discussion #11434 remains open). Until
+Cloudflare ships native OIDC, CI/CD deploys authenticate `wrangler deploy`
+with a Cloudflare API token and account ID rather than adopting a
+third-party STS token broker (any future broker would need explicit vetting
+and full-SHA pinning).
+
+- **Secrets and scoping**: store `CLOUDFLARE_API_TOKEN` as a least-privilege
+  repository or `production` environment secret scoped to Workers Scripts
+  Edit on the target account/worker, rather than sharing a broad org-wide
+  token. Keep `CLOUDFLARE_ACCOUNT_ID` as an organization or environment
+  variable/secret as appropriate.
+- **Environment gates**: deploy from a `production` GitHub Environment
+  restricted to the `main` branch. Public repositories on GitHub Team plan
+  should add required reviewers to `production`; private repositories on
+  GitHub Team plan do not support required reviewers on environments, so
+  they rely on the `main` branch deployment policy plus passing CI checks.
 
 ## Gotchas
 
