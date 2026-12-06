@@ -1,11 +1,13 @@
 # Golden workflow pin drift audit for public organization repositories.
 # Methodology: docs/golden-workflows.md
 # Compares every public repo's `clouatre-labs/.github/.github/workflows/*.yml@SHA`
-# and `clouatre-labs/.github/actions/*@SHA` pins against the latest commit SHA
-# touching each golden file on this repo's main branch. Private repos are
+# and `clouatre-labs/.github/actions/*@SHA` pins against the head commit of
+# this repo's main branch, the same target the org Renovate preset follows
+# through each pin's `# main` version comment. Pins without that comment are
+# reported as untracked because Renovate skips them. Private repos are
 # audited separately from a private ops workflow so private repo names never
-# appear in public Actions logs. On drift, opens one issue per drifted repo
-# listing the stale pins and fails so CI Result goes red; remediation (signed
+# appear in public Actions logs. On drift or untracked pins, opens one issue
+# per affected repo and fails so CI Result goes red; remediation (signed
 # commits) is manual by design - the org ruleset rejects unsigned API commits.
 name: Golden Drift Audit
 
@@ -29,18 +31,11 @@ jobs:
       APTU_DEV_ORG: aptu-dev
       APTU_DEV_TOKEN: ${{ secrets.APTU_DEV_PAT }}
     steps:
-      - name: Resolve golden SHAs
+      - name: Resolve golden SHA
         run: |
-          : > golden-shas.txt
-          for f in $(gh api "repos/$ORG/.github/contents/.github/workflows" --jq '.[].name' | grep '\.yml$'); do
-            sha=$(gh api "repos/$ORG/.github/commits?sha=main&path=.github/workflows/$f&per_page=1" --jq '.[0].sha')
-            echo ".github/workflows/$f $sha" >> golden-shas.txt
-          done
-          for d in $(gh api "repos/$ORG/.github/contents/actions" --jq '.[].name' 2>/dev/null); do
-            sha=$(gh api "repos/$ORG/.github/commits?sha=main&path=actions/$d&per_page=1" --jq '.[0].sha')
-            echo "actions/$d $sha" >> golden-shas.txt
-          done
-          cat golden-shas.txt
+          golden_sha=$(gh api "repos/$ORG/.github/commits/main" --jq .sha)
+          echo "GOLDEN_SHA=$golden_sha" >> "$GITHUB_ENV"
+          echo "clouatre-labs/.github main $golden_sha"
 
       - name: Compare fleet pins
         run: |
@@ -56,13 +51,15 @@ jobs:
                 -q '.[] | select((.isArchived|not) and .visibility=="PUBLIC") | .name' | sort); do
               for wf in $(GH_TOKEN="$token" gh api "repos/$org/$repo/contents/.github/workflows" --jq '.[].name' 2>/dev/null); do
                 GH_TOKEN="$token" gh api "repos/$org/$repo/contents/.github/workflows/$wf?ref=main" --jq .content | base64 -d \
-                  | grep -oE "$ORG/\.github/(\.github/workflows/[A-Za-z0-9-]+\.yml|actions/[a-z0-9-]+(/action\.yml)?)@[0-9a-f]{40}" \
+                  | grep -oE "$ORG/\.github/(\.github/workflows/[A-Za-z0-9-]+\.yml|actions/[a-z0-9-]+(/action\.yml)?)@[0-9a-f]{40}( *#.*)?" \
                   | while read -r pin; do
-                      file=${pin#"$ORG/.github/"}; file=${file%@*}; file=${file%/action.yml}; sha=${pin##*@}
-                      want=$(awk -v f="$file" '$1==f{print $2}' golden-shas.txt)
-                      [ -n "$want" ] || echo "UNKNOWN golden file $file in $org/$repo/$wf" >> drift-report.txt
-                      if [ -n "$want" ] && [ "$sha" != "$want" ]; then
-                        echo "$org|$repo|$wf|$file|$sha|$want" >> drift-report.txt
+                      file=${pin#"$ORG/.github/"}; file=${file%%@*}; file=${file%/action.yml}
+                      sha=${pin#*@}; sha=${sha%% *}; sha=${sha%%#*}
+                      ref=${pin#*#}; ref=${ref:-}
+                      if [ "${ref,,}" != "main" ]; then
+                        echo "$org|$repo|$wf|$file|$sha|$GOLDEN_SHA|untracked" >> drift-report.txt
+                      elif [ "$sha" != "$GOLDEN_SHA" ]; then
+                        echo "$org|$repo|$wf|$file|$sha|$GOLDEN_SHA|drift" >> drift-report.txt
                       fi
                     done
               done
@@ -75,7 +72,7 @@ jobs:
             cat drift-report.txt
             exit 1
           fi
-          echo "Zero drift across public fleet pins."
+          echo "Zero drift and zero untracked pins across public fleet pins."
 
       - name: Mint GitHub App token for issue creation
         if: failure()
@@ -106,15 +103,18 @@ jobs:
               echo "Skipping $org/$repo: open drift issue already exists"
               continue
             fi
-            pins=$(grep "^$org|$repo|" drift-report.txt | while IFS='|' read -r _ _ wf f got want; do
+            pins=$(grep "^$org|$repo|" drift-report.txt | grep '|drift$' | while IFS='|' read -r _ _ wf f got want _; do
               echo "- \`$f\` pinned to \`${got:0:12}\` in \`$wf\`, latest golden is \`${want:0:12}\`"
+            done)
+            untracked=$(grep "^$org|$repo|" drift-report.txt | grep '|untracked$' | while IFS='|' read -r _ _ wf f _ _ _; do
+              echo "- \`$f\` in \`$wf\` has no trailing \`# main\` version comment, so Renovate skips it"
             done)
             {
               echo "Golden workflow pin drift detected by the weekly audit."
+              [ -n "$pins" ] && { echo ""; echo "Stale pins:"; echo "$pins"; }
+              [ -n "$untracked" ] && { echo ""; echo "Untracked pins:"; echo "$untracked"; }
               echo ""
-              echo "$pins"
-              echo ""
-              echo "Remediation: bump each pin to the listed golden SHA and push a GPG-signed, DCO-signed commit (API commits are unsigned and rejected by the org ruleset)."
+              echo "Remediation: bump each pin to the listed golden SHA, end each pin line with \` # main\` so Renovate tracks it, add the stub file to \`.github/zizmor.yml\` under \`ref-version-mismatch\` and \`stale-action-refs\` ignores, and push a GPG-signed, DCO-signed commit (API commits are unsigned and rejected by the org ruleset)."
             } > body.md
             GH_TOKEN="$token" gh issue create -R "$org/$repo" \
               --title "$title" \
