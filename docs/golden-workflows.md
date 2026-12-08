@@ -47,7 +47,11 @@ This org standardizes CI through reusable golden workflows in
   (`skipReason: unversioned-reference`), so without the comment nothing
   updates the pin. With it, the org Renovate preset follows this repo's
   `main` head and opens one grouped, auto-merged `digest` PR per repo when
-  the head moves. zizmor reports a `# main` pin that lags `main` as
+  the head moves. The preset exempts these pins from `minimumReleaseAge` and
+  the weekly schedule (`matchDepNames: clouatre-labs/.github`), because the
+  `github-digest` datasource ages a branch pin against the head commit date,
+  so the default three-day soak would always hold an active hub. zizmor
+  reports a `# main` pin that lags `main` as
   `ref-version-mismatch`, so each caller lists its stub files under the
   `ref-version-mismatch` and `stale-action-refs` ignores in
   `.github/zizmor.yml`.

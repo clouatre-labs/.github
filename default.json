@@ -9,6 +9,22 @@
   "timezone": "UTC",
   "packageRules": [
     {
+      "description": "Follow the golden hub head without soak or schedule; the weekly drift audit compares against this head",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "clouatre-labs/.github"
+      ],
+      "schedule": [],
+      "matchUpdateTypes": [
+        "digest",
+        "pinDigest"
+      ],
+      "minimumReleaseAge": null,
+      "automerge": true
+    },
+    {
       "matchManagers": [
         "github-actions"
       ],
