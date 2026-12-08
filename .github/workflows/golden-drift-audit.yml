@@ -55,7 +55,7 @@ jobs:
                   | while read -r pin; do
                       file=${pin#"$ORG/.github/"}; file=${file%%@*}; file=${file%/action.yml}
                       sha=${pin#*@}; sha=${sha%% *}; sha=${sha%%#*}
-                      ref=${pin#*#}; ref=${ref:-}
+                      ref=${pin#*#}; ref=${ref#"${ref%%[! ]*}"}
                       if [ "${ref,,}" != "main" ]; then
                         echo "$org|$repo|$wf|$file|$sha|$GOLDEN_SHA|untracked" >> drift-report.txt
                       elif [ "$sha" != "$GOLDEN_SHA" ]; then
