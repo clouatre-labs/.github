@@ -152,11 +152,15 @@ jobs:
         if: inputs.markdown-lint-install != ''
         env:
           MARKDOWN_LINT_INSTALL: ${{ inputs.markdown-lint-install }}
+          # job-scoped cache: self-hosted runners share ~/.npm, and one
+          # corrupted entry there fails every later npx install (ENOENT)
+          npm_config_cache: ${{ runner.temp }}/.npm
         run: bash -c "$MARKDOWN_LINT_INSTALL"
       - name: Extra markdown checks
         if: inputs.markdown-extra-check != ''
         env:
           MARKDOWN_EXTRA_CHECK: ${{ inputs.markdown-extra-check }}
+          npm_config_cache: ${{ runner.temp }}/.npm
         run: bash -c "$MARKDOWN_EXTRA_CHECK"
 
   runner-policy:
