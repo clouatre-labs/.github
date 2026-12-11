@@ -89,6 +89,9 @@ jobs:
         env:
           BASE_SHA: ${{ inputs.base-sha || github.event.before }}
           HEAD_SHA: ${{ inputs.head-sha }}
+          # job-scoped cache: a corrupted entry in the shared ~/.npm on
+          # persistent self-hosted runners fails every npx install (ENOENT)
+          npm_config_cache: ${{ runner.temp }}/.npm
         run: |
           npx commitlint \
             --from "$BASE_SHA" \
