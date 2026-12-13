@@ -17,7 +17,6 @@ Practical AI-assisted software development tooling, built in the open. We share 
 ## Featured Projects
 
 - **[aptu](https://github.com/clouatre-labs/aptu)** — AI SDLC review harness for GitHub: structured context assembly for issue triage and PR review. Rust CLI, GitHub App, and GitHub Action.
-- **[aptu-coder](https://github.com/clouatre-labs/aptu-coder)** — On-device code-intelligence MCP server. Parses codebases into structural graphs so agents reason instead of re-deriving context.
 - **[decisions-judge-mcp](https://github.com/clouatre-labs/decisions-judge-mcp)** — Typed decisions for AI agents as an MCP tool: yes/no probabilities, choices, and scores on JSON state in one fast request.
 
 ## Research & Experiments
