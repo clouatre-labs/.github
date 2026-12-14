@@ -12,7 +12,7 @@ without per-repo configuration. This org maintains two layers:
 
 ### Universal baseline (org ruleset)
 
-The org ruleset named `Main Branch Protection` (id `13365825`) applies to
+The org ruleset named `Main Branch Protection` applies to
 all repositories and targets the `main` branch. It runs in **evaluate**
 enforcement, meaning violations are reported in ruleset insights but not
 blocked, while the rollout is verified.
@@ -29,13 +29,15 @@ Bypass actors:
 
 - Organization admins (`OrganizationAdmin`) - bypass always
 - Repository role id `5` (write) - bypass always
-- The DCO App (`Integration` id `1143301`) - exempt
+- The DCO GitHub App - exempt (informational; the app is identified by
+  name, not id, in the ruleset automation)
 
 ### Repo-level rulesets (template-repo)
 
-Repositories created from the template repo carry their own
-`docs/REPO-STANDARDS.md`, which documents the per-repo ruleset layer. See
-that file in the template repository for details.
+Repositories created from the template repo carry their own thin
+`docs/REPO-STANDARDS.md` with repo-specific artifacts. The shared fleet
+baseline lives at [`docs/REPO-STANDARDS.md`](docs/REPO-STANDARDS.md) in
+this repository.
 
 ## Evaluate-then-active rollout
 
@@ -64,7 +66,8 @@ org follow one convention:
 
   ```yaml
   concurrency:
-    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number
+      || github.ref_name }}
     cancel-in-progress: true
   ```
 
@@ -76,7 +79,12 @@ org follow one convention:
 - Scheduled and deploy workflows use their own group with
   `cancel-in-progress: false`.
 
-The org standard runner for CI is `ubuntu-26.04-arm`.
+The runner policy is two-tier:
+
+- **Private repositories**: every job runs on the org self-hosted
+  `oci-arm` runner; GitHub-hosted labels are billed and are forbidden.
+- **Public repositories**: every job runs on GitHub-hosted
+  `ubuntu-26.04-arm`; self-hosted runners are forbidden on public repos.
 
 ## Changing these standards
 
