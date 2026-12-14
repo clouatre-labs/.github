@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://clouatre.ca">Blog</a> ·
   <a href="https://clouatre.ca/about/">About</a> ·
-  <a href="https://github.com/clouatre-labs/aptu/issues/new/choose">Report an issue</a>
+  <a href="https://github.com/clouatre-labs/.github/issues/new/choose">Report an issue</a>
 </p>
 
 ---
@@ -16,7 +16,6 @@ Practical AI-assisted software development tooling, built in the open. We share 
 
 ## Featured Projects
 
-- **[aptu](https://github.com/clouatre-labs/aptu)** — AI SDLC review harness for GitHub: structured context assembly for issue triage and PR review. Rust CLI, GitHub App, and GitHub Action.
 - **[decisions-judge-mcp](https://github.com/clouatre-labs/decisions-judge-mcp)** — Typed decisions for AI agents as an MCP tool: yes/no probabilities, choices, and scores on JSON state in one fast request.
 
 ## Research & Experiments
