@@ -62,6 +62,16 @@ on:
         required: false
         type: string
         default: ""
+      furet:
+        description: Run the furet deterministic security scan (opt-in until binaries ship)
+        required: false
+        type: boolean
+        default: false
+      furet-version:
+        description: furet-cli version to install (pinned)
+        required: false
+        type: string
+        default: "0.4.1"
 
 permissions:
   contents: read
@@ -163,6 +173,27 @@ jobs:
           npm_config_cache: ${{ runner.temp }}/.npm
         run: bash -c "$MARKDOWN_EXTRA_CHECK"
 
+  furet:
+    name: Furet scan
+    runs-on: ${{ inputs.label }}
+    if: ${{ inputs.furet }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+      - name: Install furet-cli
+        env:
+          FURET_VERSION: ${{ inputs.furet-version }}
+        run: cargo install furet-cli --locked --version "$FURET_VERSION"
+      - name: Scan with furet
+        run: furet scan --fail-on issue .
+
   runner-policy:
     name: Runner policy
     # Org runner-label policy: private repos run jobs on oci-arm (self-hosted);
@@ -234,14 +265,14 @@ jobs:
   security-result:
     name: Security Result
     runs-on: ${{ inputs.label }}
-    needs: [secrets, zizmor, reuse, markdown-lint, runner-policy]
+    needs: [secrets, zizmor, reuse, markdown-lint, furet, runner-policy]
     if: always()
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Check all security jobs passed
         run: |
-          for result in "${{ needs.secrets.result }}" "${{ needs.zizmor.result }}" "${{ needs.reuse.result }}" "${{ needs.markdown-lint.result }}" "${{ needs.runner-policy.result }}"; do
+          for result in "${{ needs.secrets.result }}" "${{ needs.zizmor.result }}" "${{ needs.reuse.result }}" "${{ needs.markdown-lint.result }}" "${{ needs.furet.result }}" "${{ needs.runner-policy.result }}"; do
             if [[ "$result" != "success" && "$result" != "skipped" ]]; then
               echo "Security check failed or cancelled: $result"
               exit 1
