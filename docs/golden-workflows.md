@@ -29,8 +29,11 @@ This org standardizes CI through reusable golden workflows in
   the furet release pinned there; the `furet-version` and `furet-sha256`
   inputs were removed. The new `aggregate` input (default `true`) gates the
   `Security Result` job so nested callers can avoid a duplicate aggregate.
-- `tools.lock` - the pinned tool manifest (tool, version, platform, SHA256,
-  URL per row) that `scripts/ci-local.sh` installs and verifies from; the
+- `tools.lock` - the pinned tool manifest (tool, upstream release tag,
+  platform, SHA256 per row) that `scripts/ci-local.sh` installs and verifies
+  from (asset URLs are derived from the tag column); Renovate keeps the tag
+  and SHA256 columns current via customManagers in `.github/renovate.json`,
+  grouping all rows into one manually merged "golden tools lock" PR; the
   zizmor and reuse jobs read their versions from it. See Run locally below.
 - `runner-watchdog.yml` - alerts when `oci-arm` runs stay queued past 20
   minutes; takes a `label` input (default `ubuntu-26.04-arm`, hosted, so it

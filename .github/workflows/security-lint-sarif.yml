@@ -130,7 +130,7 @@ jobs:
         id: zizmor-version
         run: |
           set -euo pipefail
-          version=$(awk '$1 == "zizmor" && $3 == "linux-arm64" {print $2}' "${{ github.workspace }}/.golden/tools.lock")
+          version=$(awk '$1 == "zizmor" && $3 == "linux-arm64" {sub(/^v/, "", $2); print $2}' "${{ github.workspace }}/.golden/tools.lock")
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::malformed or missing zizmor linux-arm64 row in tools.lock: '$version'"
             exit 1

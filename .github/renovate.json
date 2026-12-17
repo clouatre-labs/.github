@@ -1,4 +1,101 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>clouatre-labs/.github//default"]
+  "extends": [
+    "local>clouatre-labs/.github//default"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "betterleaks rows in tools.lock: tag column + per-platform tarball sha256, updated from GitHub release assets",
+      "managerFilePatterns": [
+        "/(^|/)tools\\.lock$/"
+      ],
+      "matchStrings": [
+        "\\n?betterleaks (?<currentValue>\\S+) (?<platform>darwin-arm64|linux-arm64) (?<currentDigest>[0-9a-f]{64})"
+      ],
+      "depNameTemplate": "betterleaks-{{{platform}}}",
+      "packageNameTemplate": "betterleaks/betterleaks",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "zizmor rows in tools.lock: tag column + per-platform tarball sha256, updated from GitHub release assets",
+      "managerFilePatterns": [
+        "/(^|/)tools\\.lock$/"
+      ],
+      "matchStrings": [
+        "\\n?zizmor (?<currentValue>\\S+) (?<platform>darwin-arm64|linux-arm64) (?<currentDigest>[0-9a-f]{64})"
+      ],
+      "depNameTemplate": "zizmor-{{{platform}}}",
+      "packageNameTemplate": "zizmorcore/zizmor",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "cargo-deny rows in tools.lock: bare tag column + per-platform tarball sha256, updated from GitHub release assets",
+      "managerFilePatterns": [
+        "/(^|/)tools\\.lock$/"
+      ],
+      "matchStrings": [
+        "\\n?cargo-deny (?<currentValue>\\S+) (?<platform>darwin-arm64|linux-arm64) (?<currentDigest>[0-9a-f]{64})"
+      ],
+      "depNameTemplate": "cargo-deny-{{{platform}}}",
+      "packageNameTemplate": "EmbarkStudios/cargo-deny",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "furet rows in tools.lock: tag column + per-platform tarball sha256, updated from GitHub release assets",
+      "managerFilePatterns": [
+        "/(^|/)tools\\.lock$/"
+      ],
+      "matchStrings": [
+        "\\n?furet (?<currentValue>\\S+) (?<platform>darwin-arm64|linux-arm64) (?<currentDigest>[0-9a-f]{64})"
+      ],
+      "depNameTemplate": "furet-{{{platform}}}",
+      "packageNameTemplate": "clouatre-labs/furet.sh",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "reuse rows in tools.lock: PyPI version pin (no artifact hash)",
+      "managerFilePatterns": [
+        "/(^|/)tools\\.lock$/"
+      ],
+      "matchStrings": [
+        "\\n?reuse (?<currentValue>\\S+) (?<platform>darwin-arm64|linux-arm64) -"
+      ],
+      "depNameTemplate": "reuse",
+      "datasourceTemplate": "pypi",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "markdownlint-cli2 rows in tools.lock: npm version pin (no artifact hash)",
+      "managerFilePatterns": [
+        "/(^|/)tools\\.lock$/"
+      ],
+      "matchStrings": [
+        "\\n?markdownlint-cli2 (?<currentValue>\\S+) (?<platform>darwin-arm64|linux-arm64) -"
+      ],
+      "depNameTemplate": "markdownlint-cli2",
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Group all tools.lock updates into one manually merged PR",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "groupName": "golden tools lock",
+      "automerge": false,
+      "schedule": []
+    }
+  ]
 }

@@ -1,30 +1,33 @@
 # tools.lock - pinned tool versions for ci-local.sh and the golden security
 # workflows. One row per tool per platform, whitespace-separated columns:
-#   tool version platform sha256 url
-# sha256 is of the release TARBALL (upstream checksums.txt, .sha256 sidecars,
-# or computed when upstream publishes none - see per-tool notes below).
-# platform is darwin-arm64 or linux-arm64; '-' means pinned by its package
-# manager, so there is no artifact to hash.
-betterleaks 2.0.3 darwin-arm64 66b4ee570aeb0a8183503c89f39c5f619a526756ddc07ceaf67e7903754b7fce https://github.com/betterleaks/betterleaks/releases/download/v2.0.3/betterleaks_2.0.3_darwin_arm64.tar.gz
-betterleaks 2.0.3 linux-arm64 8790663ed57553f56aa8b750773c745fc900a5bf88055a224317fea37f096927 https://github.com/betterleaks/betterleaks/releases/download/v2.0.3/betterleaks_2.0.3_linux_arm64.tar.gz
+#   tool tag platform sha256
+# Column 2 is the EXACT upstream release tag (v-prefix preserved where
+# upstream uses one); ci-local.sh derives the asset URL from it. The sha256
+# column is managed by Renovate via customManagers in .github/renovate.json;
+# do not edit it by hand. sha256 is of the release TARBALL (upstream
+# checksums.txt, .sha256 sidecars, or computed when upstream publishes none
+# - see per-tool notes below). platform is darwin-arm64 or linux-arm64;
+# '-' means pinned by its package manager, so there is no artifact to hash.
+betterleaks v2.0.3 darwin-arm64 66b4ee570aeb0a8183503c89f39c5f619a526756ddc07ceaf67e7903754b7fce
+betterleaks v2.0.3 linux-arm64 8790663ed57553f56aa8b750773c745fc900a5bf88055a224317fea37f096927
 # betterleaks: hashes cross-checked against the release checksums.txt, which
 # hashes the tarballs (verified by extracting and re-hashing).
-zizmor 1.33.1 darwin-arm64 68516d45723aac36e9c87c47d56e8418009fcb919c6ceb44514d85b9d0c1c011 https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-apple-darwin.tar.gz
-zizmor 1.33.1 linux-arm64 aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35 https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-unknown-linux-gnu.tar.gz
+zizmor v1.33.1 darwin-arm64 68516d45723aac36e9c87c47d56e8418009fcb919c6ceb44514d85b9d0c1c011
+zizmor v1.33.1 linux-arm64 aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35
 # zizmor: upstream publishes NO checksums file; hashes computed locally with
 # shasum -a 256 over the release tarballs.
-cargo-deny 0.22.3 darwin-arm64 be9bf38764d7b87998a27cd1897e507161bd6ac18fca12609cb292b6853ba4c9 https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-aarch64-apple-darwin.tar.gz
-cargo-deny 0.22.3 linux-arm64 7058ed596d0c395c793f8b9da2a5f9c1701bcf80988bead0e3774b30fc15b68d https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-aarch64-unknown-linux-musl.tar.gz
+cargo-deny 0.22.3 darwin-arm64 be9bf38764d7b87998a27cd1897e507161bd6ac18fca12609cb292b6853ba4c9
+cargo-deny 0.22.3 linux-arm64 7058ed596d0c395c793f8b9da2a5f9c1701bcf80988bead0e3774b30fc15b68d
 # cargo-deny: hashes verified against the published .tar.gz.sha256 sidecars.
-furet 0.4.4 darwin-arm64 cf119f588f4f863ad11254ae36d28081f721f7252a7397e2b8a7161024f6ad17 https://github.com/clouatre-labs/furet.sh/releases/download/v0.4.4/furet-0.4.4-aarch64-apple-darwin.tar.gz
-furet 0.4.4 linux-arm64 1b0f68d5672c730acf43a2484b75773a99e7c40dc184cfd577671ba81b4287d1 https://github.com/clouatre-labs/furet.sh/releases/download/v0.4.4/furet-0.4.4-aarch64-unknown-linux-gnu.tar.gz
+furet v0.4.4 darwin-arm64 cf119f588f4f863ad11254ae36d28081f721f7252a7397e2b8a7161024f6ad17
+furet v0.4.4 linux-arm64 1b0f68d5672c730acf43a2484b75773a99e7c40dc184cfd577671ba81b4287d1
 # furet: hashes verified against the published .tar.gz.sha256 sidecars; the
 # single furet job in security-lint.yml installs from this row via
 # ci-local.sh (no caller-supplied version overrides).
-reuse 6.3.0 darwin-arm64 - -
-reuse 6.3.0 linux-arm64 - -
+reuse 6.3.0 darwin-arm64 -
+reuse 6.3.0 linux-arm64 -
 # reuse: run as `uvx reuse==6.3.0` (PyPI pin; no artifact to hash).
-markdownlint-cli2 0.24.2 darwin-arm64 - -
-markdownlint-cli2 0.24.2 linux-arm64 - -
+markdownlint-cli2 0.24.2 darwin-arm64 -
+markdownlint-cli2 0.24.2 linux-arm64 -
 # markdownlint-cli2: run as `bunx markdownlint-cli2@0.24.2` (bunx preferred;
 # npx via setup-node is the CI fallback), pinned by ci-local.sh from this row.

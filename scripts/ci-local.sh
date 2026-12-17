@@ -108,18 +108,21 @@ need_cmd() {
 LOCK_FILE="$GOLDEN_ROOT/tools.lock"
 [ -f "$LOCK_FILE" ] || env_err "tools.lock not found at $LOCK_FILE"
 
-# lock_row TOOL -> sets LOCK_VERSION LOCK_SHA LOCK_URL for this platform.
+# lock_row TOOL -> sets LOCK_TAG LOCK_VERSION LOCK_SHA LOCK_URL for this
+# platform. LOCK_TAG is the exact upstream release tag; LOCK_VERSION strips
+# a leading v for consumers wanting a bare version (cache key, uvx, bunx).
+# LOCK_URL is derived from the tag via a per-tool asset-name template.
 # Any malformed row anywhere in the file is a loud environment error
 # (exit 2), even rows for other tools.
 validate_lock_rows() {
-  local tool_f version_f platform_f sha_f url_f extra
-  while read -r tool_f version_f platform_f sha_f url_f extra; do
+  local tool_f tag_f platform_f sha_f extra
+  while read -r tool_f tag_f platform_f sha_f extra; do
     case "$tool_f" in '#'*) continue ;; esac
     if [ -n "${extra:-}" ]; then
-      env_err "malformed tools.lock row (expected 5 columns): $tool_f $version_f $platform_f $sha_f $url_f $extra"
+      env_err "malformed tools.lock row (expected 4 columns): $tool_f $tag_f $platform_f $sha_f $extra"
     fi
-    if [ -z "${tool_f:-}" ] || [ -z "${version_f:-}" ] || [ -z "${platform_f:-}" ] || [ -z "${sha_f:-}" ] || [ -z "${url_f:-}" ]; then
-      env_err "malformed tools.lock row (missing column): $tool_f $version_f $platform_f $sha_f $url_f"
+    if [ -z "${tool_f:-}" ] || [ -z "${tag_f:-}" ] || [ -z "${platform_f:-}" ] || [ -z "${sha_f:-}" ]; then
+      env_err "malformed tools.lock row (missing column): $tool_f $tag_f $platform_f $sha_f"
     fi
     case "$platform_f" in
       darwin-arm64|linux-arm64) ;;
@@ -138,16 +141,44 @@ validate_lock_rows() {
 }
 
 lock_row() {
-  local tool=$1 tool_f version_f platform_f sha_f url_f extra
+  local tool=$1 tool_f tag_f platform_f sha_f extra base os
   if ! grep -Eqv '^[[:space:]]*(#|$)' "$LOCK_FILE"; then
     env_err "tools.lock has no data rows"
   fi
-  while read -r tool_f version_f platform_f sha_f url_f extra; do
+  while read -r tool_f tag_f platform_f sha_f extra; do
     if [ "$tool_f" = "$tool" ] && [ "$platform_f" = "$PLATFORM" ]; then
       validate_lock_rows
-      LOCK_VERSION=$version_f
+      LOCK_TAG=$tag_f
+      LOCK_VERSION=${tag_f#v}
       LOCK_SHA=$sha_f
-      LOCK_URL=$url_f
+      base="https://github.com"
+      case "$tool" in
+        betterleaks)
+          os=${PLATFORM%%-*}
+          LOCK_URL="$base/betterleaks/betterleaks/releases/download/$LOCK_TAG/betterleaks_${LOCK_VERSION}_${os}_arm64.tar.gz"
+          ;;
+        zizmor)
+          case "$PLATFORM" in
+            darwin-arm64) LOCK_URL="$base/zizmorcore/zizmor/releases/download/$LOCK_TAG/zizmor-aarch64-apple-darwin.tar.gz" ;;
+            linux-arm64) LOCK_URL="$base/zizmorcore/zizmor/releases/download/$LOCK_TAG/zizmor-aarch64-unknown-linux-gnu.tar.gz" ;;
+          esac
+          ;;
+        cargo-deny)
+          case "$PLATFORM" in
+            darwin-arm64) LOCK_URL="$base/EmbarkStudios/cargo-deny/releases/download/$LOCK_TAG/cargo-deny-$LOCK_TAG-aarch64-apple-darwin.tar.gz" ;;
+            linux-arm64) LOCK_URL="$base/EmbarkStudios/cargo-deny/releases/download/$LOCK_TAG/cargo-deny-$LOCK_TAG-aarch64-unknown-linux-musl.tar.gz" ;;
+          esac
+          ;;
+        furet)
+          case "$PLATFORM" in
+            darwin-arm64) LOCK_URL="$base/clouatre-labs/furet.sh/releases/download/$LOCK_TAG/furet-$LOCK_VERSION-aarch64-apple-darwin.tar.gz" ;;
+            linux-arm64) LOCK_URL="$base/clouatre-labs/furet.sh/releases/download/$LOCK_TAG/furet-$LOCK_VERSION-aarch64-unknown-linux-gnu.tar.gz" ;;
+          esac
+          ;;
+        *)
+          LOCK_URL=""
+          ;;
+      esac
       return 0
     fi
   done < "$LOCK_FILE"
