@@ -132,10 +132,10 @@ Opt-in checks need nothing new: the same stub line that turns them on in CI
 (`furet: true` / `cargo-deny: true` in the caller workflow under
 `.github/workflows/`) turns them on locally in default mode.
 
-CI Result in this repo also self-tests the gate: PRs touching `scripts/`,
-`tools.lock` or the security workflow definitions run
-`security-lint-self-test.yml` (shellcheck over `ci-local.sh` plus a
-`--check secrets --range HEAD~1..HEAD` smoke run).
+CI Result in this repo also self-tests the gate on every PR and push: the
+`Shellcheck ci-local` and `Secrets smoke` jobs in `ci-result.yml` run
+shellcheck over `ci-local.sh` and a `--check secrets --range HEAD~1..HEAD`
+smoke run.
 
 ## Org dependency contract
 

@@ -61,18 +61,39 @@ jobs:
           echo "$version (pinned $pinned)"
           [[ "$version" == "gh version $pinned "* ]]
 
-  # Exercises the security tooling on PRs touching it: shellcheck over
-  # ci-local.sh plus a secrets smoke run over the last commit.
-  security-lint-self-test:
-    name: Security Lint Self-Test
-    uses: $/.github/workflows/security-lint-self-test.yml
+  # Self-test of the golden security tooling: shellcheck over ci-local.sh
+  # and a secrets smoke run over the last commit.
+  shellcheck:
+    name: Shellcheck ci-local
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
     permissions:
       contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck scripts/ci-local.sh
+        run: shellcheck scripts/ci-local.sh
+
+  secrets-smoke:
+    name: Secrets smoke
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: ci-local.sh --check secrets over the last commit
+        run: bash scripts/ci-local.sh --check secrets --range HEAD~1..HEAD
 
   ci-result:
     name: CI Result
     runs-on: ubuntu-26.04-arm
-    needs: [setup-chrome, setup-gh, security-lint-self-test]
+    needs: [setup-chrome, setup-gh, shellcheck, secrets-smoke]
     if: always()
     permissions: {}
     steps:

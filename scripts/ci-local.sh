@@ -499,7 +499,9 @@ run_markdownlint() {
   globs=()
   while IFS= read -r g; do globs+=("$g"); done < <(stub_globs markdownlint-globs)
   if [ "${#globs[@]}" -eq 0 ]; then globs=('**/*.md'); fi
-  globs+=('!**/.golden/**')
+  # CI lints a clean checkout: never lint the .golden checkout or untracked
+  # dependency trees (node_modules is gitignored, so CI never has it).
+  globs+=('!**/.golden/**' '!**/node_modules/**')
   echo "--- markdownlint (blocking): $runner_cmd markdownlint-cli2@$lock_version ${globs[*]}"
   set +e
   if [ "$runner_cmd" = npx ]; then
