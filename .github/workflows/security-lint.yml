@@ -72,16 +72,11 @@ on:
         required: false
         type: boolean
         default: false
-      furet-version:
-        description: furet-cli release to install; empty uses the furet linux-arm64 row in tools.lock
+      aggregate:
+        description: Emit the aggregate Security Result job (disable when another caller owns the aggregate)
         required: false
-        type: string
-        default: ""
-      furet-sha256:
-        description: SHA256 of the linux arm64 release tarball for furet-version; empty uses the furet linux-arm64 row in tools.lock
-        required: false
-        type: string
-        default: ""
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -192,24 +187,14 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: ${{ github.workspace }}/.golden
           persist-credentials: false
-      - name: Read reuse version from tools.lock
-        id: reuse-version
-        run: |
-          set -euo pipefail
-          version=$(awk '$1 == "reuse" && $3 == "linux-arm64" {print $2}' "${{ github.workspace }}/.golden/tools.lock")
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::malformed or missing reuse linux-arm64 row in tools.lock: '$version'"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Check REUSE compliance
-        env:
-          REUSE_VERSION: ${{ steps.reuse-version.outputs.version }}
+      - name: Check REUSE compliance via ci-local.sh
+        # uvx (installed above) is the reuse runtime ci-local.sh expects;
+        # the version comes from tools.lock inside ci-local.sh itself.
         run: |
           set -euo pipefail
-          uvx --from "reuse[charset-normalizer]==$REUSE_VERSION" reuse lint
+          bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check reuse
 
   markdown-lint:
     name: Lint markdown
@@ -223,20 +208,28 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Lint with markdownlint-cli2
-        # before any caller-supplied install, so node_modules markdown files
-        # pulled in by markdown-lint-install never leak into the lint globs
-        # (matches the original inline job ordering)
-        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
+      - name: Checkout golden repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          globs: ${{ inputs.markdownlint-globs }}
-      # npx/node are not on the hosted arm runner image; callers using
-      # markdown-lint-install or markdown-extra-check almost always need Node.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: ${{ github.workspace }}/.golden
+          persist-credentials: false
       - name: Set up Node.js
-        if: inputs.markdown-lint-install != '' || inputs.markdown-extra-check != ''
+        # npx is the markdownlint runtime ci-local.sh falls back to when bunx
+        # is absent; the oci-arm image has neither.
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
+      - name: Lint markdown via ci-local.sh
+        # before any caller-supplied install, so node_modules markdown files
+        # pulled in by markdown-lint-install never leak into the lint globs
+        # (matches the original inline job ordering)
+        run: |
+          set -euo pipefail
+          bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check markdownlint
+      # callers using markdown-lint-install or markdown-extra-check need Node;
+      # setup above is unconditional so both steps can rely on it.
       - name: Install dependencies
         if: inputs.markdown-lint-install != ''
         env:
@@ -264,21 +257,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Resolve furet version (tools.lock fallback)
-        if: inputs.furet-version == '' || inputs.furet-sha256 == ''
-        env:
-          FURET_VERSION_INPUT: ${{ inputs.furet-version }}
-          FURET_SHA256_INPUT: ${{ inputs.furet-sha256 }}
-        run: |
-          set -euo pipefail
-          if [ -n "$FURET_VERSION_INPUT" ] && [ -z "$FURET_SHA256_INPUT" ]; then
-            echo "::error::furet-version set without furet-sha256; partial overrides are not supported (empty both or fill both)"
-            exit 1
-          fi
-          if [ -z "$FURET_VERSION_INPUT" ] && [ -n "$FURET_SHA256_INPUT" ]; then
-            echo "::error::furet-sha256 set without furet-version; partial overrides are not supported (empty both or fill both)"
-            exit 1
-          fi
       - name: Checkout golden repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -286,42 +264,12 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: ${{ github.workspace }}/.golden
           persist-credentials: false
-      - name: Read furet linux-arm64 row from tools.lock
-        id: furet-lock
+      - name: Scan with furet via ci-local.sh
+        # furet is installed and SHA256-verified from tools.lock inside
+        # ci-local.sh; no caller-supplied version overrides.
         run: |
           set -euo pipefail
-          version=$(awk '$1 == "furet" && $3 == "linux-arm64" {print $2}' .golden/tools.lock)
-          sha=$(awk '$1 == "furet" && $3 == "linux-arm64" {print $4}' .golden/tools.lock)
-          if [ -z "$version" ] || [ -z "$sha" ]; then
-            echo "::error::malformed or missing furet linux-arm64 row in tools.lock"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
-      - name: Install furet (prebuilt, SHA256-pinned)
-        env:
-          FURET_VERSION_INPUT: ${{ inputs.furet-version }}
-          FURET_SHA256_INPUT: ${{ inputs.furet-sha256 }}
-          FURET_LOCK_VERSION: ${{ steps.furet-lock.outputs.version }}
-          FURET_LOCK_SHA256: ${{ steps.furet-lock.outputs.sha256 }}
-        # Download to $RUNNER_TEMP, not the checkout: furet scans . and must
-        # not see its own tarball. All org runners are arm64 Linux, so a
-        # single asset covers them; empty version/sha inputs resolve to the
-        # furet linux-arm64 row in tools.lock (resolve step above).
-        run: |
-          FURET_VERSION="$FURET_VERSION_INPUT"
-          FURET_SHA256="$FURET_SHA256_INPUT"
-          if [ -z "$FURET_VERSION" ]; then FURET_VERSION="$FURET_LOCK_VERSION"; fi
-          if [ -z "$FURET_SHA256" ]; then FURET_SHA256="$FURET_LOCK_SHA256"; fi
-          cd "$RUNNER_TEMP"
-          asset="furet-${FURET_VERSION}-aarch64-unknown-linux-gnu.tar.gz"
-          curl -fsSL --proto '=https' -o "$asset" \
-            "https://github.com/clouatre-labs/furet.sh/releases/download/v${FURET_VERSION}/${asset}"
-          echo "${FURET_SHA256}  ${asset}" | sha256sum -c -
-          tar xzf "$asset"
-          echo "$RUNNER_TEMP/furet-aarch64-unknown-linux-gnu" >> "$GITHUB_PATH"
-      - name: Scan with furet
-        run: furet scan --fail-on issue .
+          bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check furet
 
   cargo-deny:
     name: Cargo deny
@@ -419,7 +367,7 @@ jobs:
     name: Security Result
     runs-on: ${{ inputs.label }}
     needs: [secrets, zizmor, reuse, markdown-lint, furet, cargo-deny, runner-policy]
-    if: always()
+    if: ${{ always() && inputs.aggregate }}
     timeout-minutes: 5
     permissions: {}
     steps:

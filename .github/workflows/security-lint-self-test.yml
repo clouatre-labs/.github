@@ -1,0 +1,42 @@
+# Self-test for the golden repo's own security tooling: shellcheck and a
+# secrets smoke run over ci-local.sh whenever it, tools.lock or the security
+# workflow definitions change. Public repo, so hosted arm runners per the
+# runner policy.
+name: Security Lint Self-Test
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/**'
+      - 'tools.lock'
+      - '.github/workflows/security-lint*.yml'
+
+permissions: {}
+
+jobs:
+  shellcheck:
+    name: Shellcheck ci-local
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck scripts/ci-local.sh
+        run: shellcheck scripts/ci-local.sh
+
+  secrets-smoke:
+    name: Secrets smoke
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: ci-local.sh --check secrets over the last commit
+        run: bash scripts/ci-local.sh --check secrets --range HEAD~1..HEAD

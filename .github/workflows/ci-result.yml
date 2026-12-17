@@ -61,10 +61,18 @@ jobs:
           echo "$version (pinned $pinned)"
           [[ "$version" == "gh version $pinned "* ]]
 
+  # Exercises the security tooling on PRs touching it: shellcheck over
+  # ci-local.sh plus a secrets smoke run over the last commit.
+  security-lint-self-test:
+    name: Security Lint Self-Test
+    uses: $/.github/workflows/security-lint-self-test.yml
+    permissions:
+      contents: read
+
   ci-result:
     name: CI Result
     runs-on: ubuntu-26.04-arm
-    needs: [setup-chrome, setup-gh]
+    needs: [setup-chrome, setup-gh, security-lint-self-test]
     if: always()
     permissions: {}
     steps:

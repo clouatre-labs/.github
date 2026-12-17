@@ -13,22 +13,22 @@ This org standardizes CI through reusable golden workflows in
 - `security-lint.yml` / `security-lint-sarif.yml` - secret scanning
   (betterleaks, the scanner pinned in `tools.lock`), zizmor audit, REUSE
   compliance, markdownlint, and an opt-in
-  furet scan; `-sarif` also
-  uploads zizmor findings to code scanning; both variants carry the same
-  opt-in furet job — the base gates on the `furet scan` exit code, the
-  `-sarif` variant additionally uploads `furet.sarif` to code scanning
-  (and still gates on the same exit code). Every job, including the
-  `runner-policy` audit, runs on the caller's `label` input (default
-  `oci-arm`); the audit only reads workflow files and the visibility API.
-  The furet job is opt-in (`furet: false` default); callers flip it on. It
-  installs the prebuilt linux/arm64 release binary at the version pinned in
-  `tools.lock` into `$RUNNER_TEMP` (kept out of the checkout because `furet
-  scan .` must not scan its own tarball), SHA256-pinned via `furet-sha256`,
-  and gates on `furet scan --fail-on issue .`. A version bump updates
-  `tools.lock` only: the `furet-version` and `furet-sha256` inputs default
-  to empty, which resolves to the furet linux-arm64 `tools.lock` row at run
-  time (explicit non-empty values override the row; setting only one of the
-  two is rejected).
+  furet scan. Both variants run every check through `scripts/ci-local.sh
+  --check <name>` from the `.golden` checkout at the caller's pinned SHA, so
+  CI and local runs share one code path (see Run locally below). `-sarif` is
+  a thin wrapper: it calls `security-lint.yml` with `zizmor: false` and
+  `aggregate: false` (the `$` self-repository reference resolves against
+  this repo at the running commit, even cross-repo; the `./` form would
+  resolve against the caller and fail), then adds the SARIF-uploading zizmor
+  job, a furet SARIF job (`Furet scan (SARIF)`), and the single `Security
+  Result` aggregate for the caller. The base carries the `runner-policy`
+  audit, so the wrapper inherits it through the base call. Every job,
+  including the audit, runs on the caller's `label` input (default
+  `oci-arm`). The furet job is opt-in (`furet: false` default); callers
+  flip it on. A version bump updates `tools.lock` only: ci-local.sh installs
+  the furet release pinned there; the `furet-version` and `furet-sha256`
+  inputs were removed. The new `aggregate` input (default `true`) gates the
+  `Security Result` job so nested callers can avoid a duplicate aggregate.
 - `tools.lock` - the pinned tool manifest (tool, version, platform, SHA256,
   URL per row) that `scripts/ci-local.sh` installs and verifies from; the
   zizmor and reuse jobs read their versions from it. See Run locally below.
@@ -88,10 +88,12 @@ This org standardizes CI through reusable golden workflows in
 
 `scripts/ci-local.sh` runs the same checks as the golden security workflows,
 at the exact versions pinned in `tools.lock`, so a local pass predicts a CI
-pass. It parses `tools.lock`, downloads each binary into
-`${XDG_CACHE_HOME:-$HOME/.cache}/ci-local/<tool>-<version>/` and verifies its
-SHA256 before first use (and on every use); a mismatch deletes the download
-and exits 2.
+pass - the CI jobs call the same script with `--check <name>` from a
+`.golden` checkout. It parses `tools.lock`, downloads each binary into
+`${XDG_CACHE_HOME:-$HOME/.cache}/ci-local/<tool>-<version>-<12 hex of the
+row hash>/` and verifies its SHA256 before first use (and on every use); a
+mismatch deletes the download and exits 2, and a corrected hash in
+`tools.lock` keys a fresh cache entry.
 
 ```sh
 bash scripts/ci-local.sh                       # all checks, default range
@@ -103,11 +105,20 @@ Checks: all six block — `secrets` (betterleaks), `zizmor`, `furet` and
 `cargo-deny` when opted in via the caller stub, and `reuse` and
 `markdownlint`. The default
 range is `$(git merge-base origin/HEAD HEAD)..HEAD`, falling back to
-`origin/main..HEAD`. Locally, `zizmor` runs only when the range touches
-`.github/workflows/` or `**/action.y*ml`; online audits need `GH_TOKEN`, so
-without it zizmor runs with `--no-online-audits`. Missing `uvx` or `bunx`
-skips that check with a notice, and a reuse tool crash reports `SKIP reuse
-(tool error)` — skips never block.
+`origin/main..HEAD`. Default mode (no `--check`) mirrors CI gating: zizmor
+runs only when the range touches `.github/workflows/` or `**/action.y*ml`,
+furet and cargo-deny need their stub opt-in lines, and `reuse: false` or
+`markdown-lint: false` stub lines skip those checks exactly as the CI inputs
+do. An explicit `--check NAME` always runs that check, bypassing the stub
+and relevance gates, exactly as the CI jobs do. Zizmor needs a GitHub token
+for online audits (`GH_TOKEN`, else `gh auth token`), applied to the zizmor
+command only; without any token it prints `SKIP zizmor (no GitHub token; CI
+runs it)` and never blocks. Missing `uvx` skips reuse and missing `bunx`
+(and `npx`, the CI fallback) skips markdownlint locally; under
+`GITHUB_ACTIONS` a missing runtime FAILs the check instead — CI must not
+silently skip. A furet run with `FURET_SARIF_OUT=<path>` set writes the
+SARIF report there while still gating on the exit code (this is how the
+SARIF wrapper uploads findings).
 
 Output is one summary line per check (`PASS`, `FAIL` or `SKIP`).
 Exit codes: `0` every blocking check passed, `1` a blocking check failed,
@@ -116,10 +127,12 @@ Exit codes: `0` every blocking check passed, `1` a blocking check failed,
 
 Opt-in checks need nothing new: the same stub line that turns them on in CI
 (`furet: true` / `cargo-deny: true` in the caller workflow under
-`.github/workflows/`) turns them on locally. The reverse also mirrors CI: a
-stub line `reuse: false` skips the reuse check locally exactly as the
-`reuse` input skips it in CI, and `markdown-lint: false` does the same for
-markdownlint; with no caller stub both run, matching the CI defaults.
+`.github/workflows/`) turns them on locally in default mode.
+
+CI Result in this repo also self-tests the gate: PRs touching `scripts/`,
+`tools.lock` or the security workflow definitions run
+`security-lint-self-test.yml` (shellcheck over `ci-local.sh` plus a
+`--check secrets --range HEAD~1..HEAD` smoke run).
 
 ## Org dependency contract
 

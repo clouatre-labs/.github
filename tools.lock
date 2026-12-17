@@ -19,12 +19,12 @@ cargo-deny 0.22.3 linux-arm64 7058ed596d0c395c793f8b9da2a5f9c1701bcf80988bead0e3
 furet 0.4.4 darwin-arm64 cf119f588f4f863ad11254ae36d28081f721f7252a7397e2b8a7161024f6ad17 https://github.com/clouatre-labs/furet.sh/releases/download/v0.4.4/furet-0.4.4-aarch64-apple-darwin.tar.gz
 furet 0.4.4 linux-arm64 1b0f68d5672c730acf43a2484b75773a99e7c40dc184cfd577671ba81b4287d1 https://github.com/clouatre-labs/furet.sh/releases/download/v0.4.4/furet-0.4.4-aarch64-unknown-linux-gnu.tar.gz
 # furet: hashes verified against the published .tar.gz.sha256 sidecars; the
-# linux-arm64 value must equal the furet-sha256 input default in
-# security-lint.yml and security-lint-sarif.yml (audited by the parity job).
+# single furet job in security-lint.yml installs from this row via
+# ci-local.sh (no caller-supplied version overrides).
 reuse 6.3.0 darwin-arm64 - -
 reuse 6.3.0 linux-arm64 - -
 # reuse: run as `uvx reuse==6.3.0` (PyPI pin; no artifact to hash).
 markdownlint-cli2 0.24.2 darwin-arm64 - -
 markdownlint-cli2 0.24.2 linux-arm64 - -
-# markdownlint-cli2: run as `bunx markdownlint-cli2@0.24.2` (npm pin; must
-# equal the version bundled in the pinned markdownlint-cli2-action).
+# markdownlint-cli2: run as `bunx markdownlint-cli2@0.24.2` (bunx preferred;
+# npx via setup-node is the CI fallback), pinned by ci-local.sh from this row.
