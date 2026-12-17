@@ -7,12 +7,14 @@ We are committed to providing a welcoming and inclusive environment for everyone
 ## Our Standards
 
 **Positive behavior includes:**
+
 - Being respectful and constructive in discussions
 - Welcoming newcomers and helping them learn
 - Accepting constructive criticism gracefully
 - Focusing on what's best for the community
 
 **Unacceptable behavior includes:**
+
 - Harassment, trolling, or personal attacks
 - Publishing others' private information
 - Disruptive or off-topic discussions

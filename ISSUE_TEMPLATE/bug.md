@@ -19,6 +19,7 @@ Example: "Tool crashes when processing files with syntax errors. Expected gracef
 3. Observe the unexpected behavior
 
 Example:
+
 1. Create a file with malformed syntax
 2. Run: `command --flag path/to/file`
 3. Observe: panic or crash in stderr
@@ -31,12 +32,13 @@ The tool should handle invalid input gracefully and return an error result with 
 ## Actual Behavior
 <!-- What actually happens? Include error messages, stack traces, or unexpected output. -->
 
-```
+```text
 <paste full error output or stack trace here>
 ```
 
 Example:
-```
+
+```text
 thread 'main' panicked at 'called `Result::unwrap()` on an `Err` value'
 stack trace:
   at src/module.rs:42
@@ -53,6 +55,7 @@ stack trace:
 - Input file: describe or attach the problematic file
 
 Example:
+
 - OS: macOS 14.2
 - Rust version: `rustc 1.75.0`
 - Crate versions: check `Cargo.lock`
@@ -61,7 +64,7 @@ Example:
 ## Logs / Error Output
 <!-- Full error message, panic backtrace, or relevant log output. Use code block. -->
 
-```
+```text
 <paste full error output here>
 ```
 

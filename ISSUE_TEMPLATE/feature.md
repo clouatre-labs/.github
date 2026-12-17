@@ -46,11 +46,12 @@ Example: "Language X is the 2nd most-requested feature (issue #1). Implementing 
 ### Code Examples
 <!-- Show expected patterns, API usage, and integration points. -->
 
-```
+```text
 <code example showing the expected implementation pattern>
 ```
 
 Example:
+
 ```rust
 let handler = SomeHandler {
     config: value,
@@ -59,12 +60,14 @@ let handler = SomeHandler {
 ```
 
 ### Integration Notes
+
 - Error handling: use thiserror for custom errors
 - Logging: use tracing macros, not println
 - Testing: add tests covering happy path and edge cases
 - Performance: note any performance considerations
 
 ### API References
+
 - Link to relevant docs or crates
 - Architecture docs: section or file reference
 - Related code: file paths and line ranges for patterns
