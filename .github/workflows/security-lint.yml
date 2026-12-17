@@ -76,7 +76,7 @@ on:
         description: furet-cli release to install (pinned; bump together with furet-sha256)
         required: false
         type: string
-        default: "0.4.4"
+        default: "0.4.3"
       furet-sha256:
         description: SHA256 of the linux arm64 release tarball for furet-version
         required: false
