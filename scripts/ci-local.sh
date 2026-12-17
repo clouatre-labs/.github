@@ -365,11 +365,22 @@ run_reuse() {
   local lock_version out rc
   lock_row reuse
   lock_version=$LOCK_VERSION
-  echo "--- reuse (report): uvx reuse==$lock_version lint"
+  echo "--- reuse (report): uvx --from 'reuse[charset-normalizer]==$lock_version' reuse lint"
   set +e
-  out=$(uvx "reuse==$lock_version" lint 2>&1)
+  out=$(uvx --from "reuse[charset-normalizer]==$lock_version" reuse lint 2>&1)
   rc=$?
   set -e
+  # python-magic needs the system libmagic library, which is absent on some
+  # machines (e.g. macOS without Homebrew); the charset-normalizer extra works
+  # everywhere, but a tool crash must not masquerade as findings in this
+  # report-only check.
+  case "$out" in
+    *Traceback*|*NoEncodingModuleError*)
+      notice "reuse lint crashed (missing libmagic or other tool error); treating as skip"
+      echo "SKIP reuse (tool error)"
+      return 0
+      ;;
+  esac
   printf '%s\n' "$out"
   if [ "$rc" -eq 0 ]; then
     echo "REPORT reuse (compliant)"

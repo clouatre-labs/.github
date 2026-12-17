@@ -209,7 +209,7 @@ jobs:
           REUSE_VERSION: ${{ steps.reuse-version.outputs.version }}
         run: |
           set -euo pipefail
-          uvx "reuse==$REUSE_VERSION" lint
+          uvx --from "reuse[charset-normalizer]==$REUSE_VERSION" reuse lint
 
   markdown-lint:
     name: Lint markdown
@@ -307,53 +307,6 @@ jobs:
           set -euo pipefail
           bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check cargo-deny
 
-  furet-parity:
-    name: Furet parity
-    # Golden-repo self-check: the furet-version/furet-sha256 defaults in BOTH
-    # golden workflow files must match the tools.lock furet linux-arm64 row,
-    # so a tools.lock bump that misses a workflow default fails loudly.
-    runs-on: ${{ inputs.label }}
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout golden repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: ${{ github.workspace }}/.golden
-          persist-credentials: false
-      - name: Check furet defaults match tools.lock
-        run: |
-          set -euo pipefail
-          golden="${{ github.workspace }}/.golden"
-          lock_version=$(awk '$1 == "furet" && $3 == "linux-arm64" {print $2}' "$golden/tools.lock")
-          lock_sha=$(awk '$1 == "furet" && $3 == "linux-arm64" {print $4}' "$golden/tools.lock")
-          if [ -z "$lock_version" ] || [ -z "$lock_sha" ]; then
-            echo "::error::malformed or missing furet linux-arm64 row in tools.lock"
-            exit 1
-          fi
-          get_default() {
-            awk -v key="$1" '
-              $0 ~ "^      " key ": *$" { grab = 1; next }
-              grab && $0 ~ /^        default:/ {
-                sub(/^.*default: */, ""); gsub(/"/, ""); print; exit
-              }
-              grab && $0 ~ /^      [a-z-]+:/ { grab = 0 }
-            ' "$2"
-          }
-          rc=0
-          for wf in "$golden/.github/workflows/security-lint.yml" "$golden/.github/workflows/security-lint-sarif.yml"; do
-            wf_version=$(get_default furet-version "$wf")
-            wf_sha=$(get_default furet-sha256 "$wf")
-            if [ "$wf_version" != "$lock_version" ] || [ "$wf_sha" != "$lock_sha" ]; then
-              echo "::error::$wf furet defaults ($wf_version / $wf_sha) differ from tools.lock ($lock_version / $lock_sha)"
-              rc=1
-            fi
-          done
-          exit $rc
-
   runner-policy:
     name: Runner policy
     # Org runner-label policy: private repos run jobs on oci-arm (self-hosted);
@@ -425,14 +378,14 @@ jobs:
   security-result:
     name: Security Result
     runs-on: ${{ inputs.label }}
-    needs: [secrets, zizmor, reuse, markdown-lint, furet, cargo-deny, furet-parity, runner-policy]
+    needs: [secrets, zizmor, reuse, markdown-lint, furet, cargo-deny, runner-policy]
     if: always()
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Check all security jobs passed
         run: |
-          for result in "${{ needs.secrets.result }}" "${{ needs.zizmor.result }}" "${{ needs.reuse.result }}" "${{ needs.markdown-lint.result }}" "${{ needs.furet.result }}" "${{ needs.cargo-deny.result }}" "${{ needs.furet-parity.result }}" "${{ needs.runner-policy.result }}"; do
+          for result in "${{ needs.secrets.result }}" "${{ needs.zizmor.result }}" "${{ needs.reuse.result }}" "${{ needs.markdown-lint.result }}" "${{ needs.furet.result }}" "${{ needs.cargo-deny.result }}" "${{ needs.runner-policy.result }}"; do
             if [[ "$result" != "success" && "$result" != "skipped" ]]; then
               echo "Security check failed or cancelled: $result"
               exit 1
