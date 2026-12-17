@@ -108,7 +108,7 @@ jobs:
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          path: ${{ runner.temp }}/golden
+          path: ${{ github.workspace }}/.golden
           persist-credentials: false
       - name: Resolve scan range
         id: range
@@ -133,7 +133,7 @@ jobs:
           SCAN_RANGE: ${{ steps.range.outputs.range }}
         run: |
           set -euo pipefail
-          bash "${{ runner.temp }}/golden/scripts/ci-local.sh" --check secrets --range "$SCAN_RANGE"
+          bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check secrets --range "$SCAN_RANGE"
 
   zizmor:
     name: Workflow SHA pinning
@@ -154,13 +154,13 @@ jobs:
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          path: ${{ runner.temp }}/golden
+          path: ${{ github.workspace }}/.golden
           persist-credentials: false
       - name: Read zizmor version from tools.lock
         id: zizmor-version
         run: |
           set -euo pipefail
-          version=$(awk '$1 == "zizmor" && $3 == "linux-arm64" {print $2}' "${{ runner.temp }}/golden/tools.lock")
+          version=$(awk '$1 == "zizmor" && $3 == "linux-arm64" {print $2}' "${{ github.workspace }}/.golden/tools.lock")
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::malformed or missing zizmor linux-arm64 row in tools.lock: '$version'"
             exit 1
@@ -192,13 +192,13 @@ jobs:
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          path: ${{ runner.temp }}/golden
+          path: ${{ github.workspace }}/.golden
           persist-credentials: false
       - name: Read reuse version from tools.lock
         id: reuse-version
         run: |
           set -euo pipefail
-          version=$(awk '$1 == "reuse" && $3 == "linux-arm64" {print $2}' "${{ runner.temp }}/golden/tools.lock")
+          version=$(awk '$1 == "reuse" && $3 == "linux-arm64" {print $2}' "${{ github.workspace }}/.golden/tools.lock")
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::malformed or missing reuse linux-arm64 row in tools.lock: '$version'"
             exit 1
@@ -312,12 +312,12 @@ jobs:
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          path: ${{ runner.temp }}/golden
+          path: ${{ github.workspace }}/.golden
           persist-credentials: false
       - name: Cargo deny check via ci-local.sh
         run: |
           set -euo pipefail
-          bash "${{ runner.temp }}/golden/scripts/ci-local.sh" --check cargo-deny
+          bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check cargo-deny
 
   furet-parity:
     name: Furet parity
@@ -334,12 +334,12 @@ jobs:
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          path: ${{ runner.temp }}/golden
+          path: ${{ github.workspace }}/.golden
           persist-credentials: false
       - name: Check furet defaults match tools.lock
         run: |
           set -euo pipefail
-          golden="${{ runner.temp }}/golden"
+          golden="${{ github.workspace }}/.golden"
           lock_version=$(awk '$1 == "furet" && $3 == "linux-arm64" {print $2}' "$golden/tools.lock")
           lock_sha=$(awk '$1 == "furet" && $3 == "linux-arm64" {print $4}' "$golden/tools.lock")
           if [ -z "$lock_version" ] || [ -z "$lock_sha" ]; then

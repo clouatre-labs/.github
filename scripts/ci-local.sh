@@ -252,7 +252,21 @@ stub_has() {
 
 # ---------------------------------------------------------------- checks
 
+# exclude_golden -> when the golden repo is checked out at $PWD/.golden
+# (inside the scan target), hide it from directory-walking scanners via the
+# local git exclude (.git/info/exclude: untracked, never committed, so the
+# secrets git-history scan and repo contents are untouched). zizmor's default
+# collection honors gitignore-style rules; furet is assumed to do the same.
+exclude_golden() {
+  local gitdir
+  [ -d .golden ] || return 0
+  gitdir=$(git rev-parse --git-dir 2>/dev/null) || return 0
+  mkdir -p "$gitdir/info"
+  grep -qxF '.golden/' "$gitdir/info/exclude" 2>/dev/null || echo '.golden/' >> "$gitdir/info/exclude"
+}
+
 blocking_failed=0
+exclude_golden
 
 run_secrets() {
   local bin args=() out rc
@@ -373,9 +387,9 @@ run_markdownlint() {
   local lock_version out rc
   lock_row markdownlint-cli2
   lock_version=$LOCK_VERSION
-  echo "--- markdownlint (report): bunx markdownlint-cli2@$lock_version **/*.md"
+  echo "--- markdownlint (report): bunx markdownlint-cli2@$lock_version '**/*.md' '!**/.golden/**'"
   set +e
-  out=$(bunx "markdownlint-cli2@$lock_version" '**/*.md' 2>&1)
+  out=$(bunx "markdownlint-cli2@$lock_version" '**/*.md' '!**/.golden/**' 2>&1)
   rc=$?
   set -e
   printf '%s\n' "$out"
