@@ -15,6 +15,7 @@ Example: "Add API reference documentation for the analyzer module. Current READM
 <!-- Where does this documentation go? File path, section in existing doc, or new file? -->
 
 Example:
+
 - New file: `docs/API.md`
 - Or: Update section "Configuration" in `README.md`
 - Or: Add to existing `docs/architecture.md` (line 50)
@@ -25,7 +26,8 @@ Example:
 Example: "README.md mentions the analyzer tool but doesn't explain how to use different modes. Users often ask how to choose between Overview and FileDetails modes."
 
 Current documentation (if any):
-```
+
+```text
 <quote from existing docs>
 ```
 
@@ -39,6 +41,7 @@ Gap: No explanation of analysis modes, configuration options, or output formats
 <!-- What to add or update? Include the new content structure and key topics to cover. -->
 
 ### Content to Add/Update
+
 - Section/heading: <what should be documented>
 - Key topics: list of important points to cover
 - Target audience: developers, users, operators, maintainers
@@ -47,6 +50,7 @@ Gap: No explanation of analysis modes, configuration options, or output formats
 Example:
 
 ### Content to Add
+
 - New section: "Analysis Modes"
 - Key topics:
   - Overview mode: directory-level analysis, when to use
@@ -55,7 +59,8 @@ Example:
 - Format: tutorial with examples for each mode
 
 ### Structure
-```
+
+```text
 ## Analysis Modes
 
 ### Overview Mode

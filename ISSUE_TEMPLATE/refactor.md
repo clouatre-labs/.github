@@ -24,19 +24,23 @@ Example: "Module X duplicates logic that also appears in module Y. A shared util
 <!-- Show the problem with code references. Include file paths, line ranges, and code snippets. -->
 
 File: `src/module/file1.rs` (lines 10-30)
-```
+
+```text
 <code snippet showing current pattern>
 ```
 
 File: `src/module/file2.rs` (lines 15-35)
-```
+
+```text
 <code snippet showing same pattern repeated>
 ```
 
 Problem: <describe what makes this a problem>
 
 Example:
+
 File: `src/language/rust.rs` (lines 10-30)
+
 ```rust
 fn analyze(&self, source: &str) -> Result<Overview> {
     let mut query = self.grammar.query(QUERY_STRING)?;  // Pattern repeated elsewhere
@@ -45,6 +49,7 @@ fn analyze(&self, source: &str) -> Result<Overview> {
 ```
 
 File: `src/language/python.rs` (lines 15-35)
+
 ```rust
 fn analyze(&self, source: &str) -> Result<Overview> {
     let mut query = self.grammar.query(QUERY_STRING)?;  // Same pattern
@@ -75,6 +80,7 @@ Reference: <pattern name> (see docs or existing code examples)
 Example: "Singleton pattern with lazy initialization (see `std::sync::OnceLock` docs)"
 
 ### Integration Notes
+
 - No public API changes; refactoring is internal only
 - Backward compatible: behavior unchanged, only structure improves
 - Thread-safety: describe concurrency considerations if applicable

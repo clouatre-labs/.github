@@ -10,6 +10,7 @@ Instead, please report it privately:
 2. **Direct contact** - Reach out via <https://github.com/clouatre>
 
 Please include:
+
 - Description of the vulnerability
 - Steps to reproduce
 - Potential impact

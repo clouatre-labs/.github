@@ -24,10 +24,11 @@ This org standardizes CI through reusable golden workflows in
   installs the prebuilt linux/arm64 release binary at the version pinned in
   `tools.lock` into `$RUNNER_TEMP` (kept out of the checkout because `furet
   scan .` must not scan its own tarball), SHA256-pinned via `furet-sha256`,
-  and gates on `furet scan --fail-on issue .`. A version bump must update
-  `tools.lock`, `furet-version` and `furet-sha256` together (the `Furet
-  parity` job in this repo's own CI (ci-result.yml) fails when the workflow
-  defaults drift from `tools.lock`).
+  and gates on `furet scan --fail-on issue .`. A version bump updates
+  `tools.lock` only: the `furet-version` and `furet-sha256` inputs default
+  to empty, which resolves to the furet linux-arm64 `tools.lock` row at run
+  time (explicit non-empty values override the row; setting only one of the
+  two is rejected).
 - `tools.lock` - the pinned tool manifest (tool, version, platform, SHA256,
   URL per row) that `scripts/ci-local.sh` installs and verifies from; the
   zizmor and reuse jobs read their versions from it. See Run locally below.
@@ -98,22 +99,27 @@ bash scripts/ci-local.sh --range A..B          # explicit commit range
 bash scripts/ci-local.sh --check secrets       # one check, repeatable
 ```
 
-Checks: `secrets` (betterleaks) and `zizmor` block; `furet` and `cargo-deny`
-block when opted in; `reuse` and `markdownlint` report only. The default
+Checks: all six block — `secrets` (betterleaks), `zizmor`, `furet` and
+`cargo-deny` when opted in via the caller stub, and `reuse` and
+`markdownlint`. The default
 range is `$(git merge-base origin/HEAD HEAD)..HEAD`, falling back to
 `origin/main..HEAD`. Locally, `zizmor` runs only when the range touches
 `.github/workflows/` or `**/action.y*ml`; online audits need `GH_TOKEN`, so
 without it zizmor runs with `--no-online-audits`. Missing `uvx` or `bunx`
-skips the report-only check with a notice.
+skips that check with a notice, and a reuse tool crash reports `SKIP reuse
+(tool error)` — skips never block.
 
-Output is one summary line per check (`PASS`, `FAIL`, `REPORT` or `SKIP`).
+Output is one summary line per check (`PASS`, `FAIL` or `SKIP`).
 Exit codes: `0` every blocking check passed, `1` a blocking check failed,
 `2` environment error (download failure, hash mismatch, malformed
 `tools.lock`, missing `git`/`curl`).
 
 Opt-in checks need nothing new: the same stub line that turns them on in CI
 (`furet: true` / `cargo-deny: true` in the caller workflow under
-`.github/workflows/`) turns them on locally.
+`.github/workflows/`) turns them on locally. The reverse also mirrors CI: a
+stub line `reuse: false` skips the reuse check locally exactly as the
+`reuse` input skips it in CI, and `markdown-lint: false` does the same for
+markdownlint; with no caller stub both run, matching the CI defaults.
 
 ## Org dependency contract
 

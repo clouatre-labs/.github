@@ -42,15 +42,15 @@ on:
         type: boolean
         default: false
       furet-version:
-        description: furet-cli release to install (pinned; bump together with furet-sha256)
+        description: furet-cli release to install; empty uses the furet linux-arm64 row in tools.lock
         required: false
         type: string
-        default: "0.4.4"
+        default: ""
       furet-sha256:
-        description: SHA256 of the linux arm64 release tarball for furet-version
+        description: SHA256 of the linux arm64 release tarball for furet-version; empty uses the furet linux-arm64 row in tools.lock
         required: false
         type: string
-        default: "1b0f68d5672c730acf43a2484b75773a99e7c40dc184cfd577671ba81b4287d1"
+        default: ""
       zizmor-min-severity:
         description: Minimum zizmor finding severity (low, medium, high)
         required: false
@@ -263,15 +263,55 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Resolve furet version (tools.lock fallback)
+        if: inputs.furet-version == '' || inputs.furet-sha256 == ''
+        env:
+          FURET_VERSION_INPUT: ${{ inputs.furet-version }}
+          FURET_SHA256_INPUT: ${{ inputs.furet-sha256 }}
+        run: |
+          set -euo pipefail
+          if [ -n "$FURET_VERSION_INPUT" ] && [ -z "$FURET_SHA256_INPUT" ]; then
+            echo "::error::furet-version set without furet-sha256; partial overrides are not supported (empty both or fill both)"
+            exit 1
+          fi
+          if [ -z "$FURET_VERSION_INPUT" ] && [ -n "$FURET_SHA256_INPUT" ]; then
+            echo "::error::furet-sha256 set without furet-version; partial overrides are not supported (empty both or fill both)"
+            exit 1
+          fi
+      - name: Checkout golden repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: ${{ github.workspace }}/.golden
+          persist-credentials: false
+      - name: Read furet linux-arm64 row from tools.lock
+        id: furet-lock
+        run: |
+          set -euo pipefail
+          version=$(awk '$1 == "furet" && $3 == "linux-arm64" {print $2}' .golden/tools.lock)
+          sha=$(awk '$1 == "furet" && $3 == "linux-arm64" {print $4}' .golden/tools.lock)
+          if [ -z "$version" ] || [ -z "$sha" ]; then
+            echo "::error::malformed or missing furet linux-arm64 row in tools.lock"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
       - name: Install furet (prebuilt, SHA256-pinned)
         env:
-          FURET_VERSION: ${{ inputs.furet-version }}
-          FURET_SHA256: ${{ inputs.furet-sha256 }}
+          FURET_VERSION_INPUT: ${{ inputs.furet-version }}
+          FURET_SHA256_INPUT: ${{ inputs.furet-sha256 }}
+          FURET_LOCK_VERSION: ${{ steps.furet-lock.outputs.version }}
+          FURET_LOCK_SHA256: ${{ steps.furet-lock.outputs.sha256 }}
         # Download to $RUNNER_TEMP, not the checkout: furet scans . and must
         # not see its own tarball. All org runners are arm64 Linux, so a
-        # single asset covers them; bump furet-sha256 together with
-        # furet-version on every version bump.
+        # single asset covers them; empty version/sha inputs resolve to the
+        # furet linux-arm64 row in tools.lock (resolve step above).
         run: |
+          FURET_VERSION="$FURET_VERSION_INPUT"
+          FURET_SHA256="$FURET_SHA256_INPUT"
+          if [ -z "$FURET_VERSION" ]; then FURET_VERSION="$FURET_LOCK_VERSION"; fi
+          if [ -z "$FURET_SHA256" ]; then FURET_SHA256="$FURET_LOCK_SHA256"; fi
           cd "$RUNNER_TEMP"
           asset="furet-${FURET_VERSION}-aarch64-unknown-linux-gnu.tar.gz"
           curl -fsSL --proto '=https' -o "$asset" \

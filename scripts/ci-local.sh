@@ -6,13 +6,17 @@
 #
 # Usage: ci-local.sh [--range A..B] [--check NAME]...
 #
-# Checks: secrets (block), zizmor (block), furet (block, opt-in via caller
-# stub), cargo-deny (block, opt-in via caller stub), reuse (report),
-# markdownlint (report).
+# Checks (all blocking): secrets, zizmor, furet (opt-in via caller stub
+# `furet: true`), cargo-deny (opt-in via caller stub `cargo-deny: true`),
+# reuse, markdownlint.
+# Stub opt-outs: a caller stub line `reuse: false` skips the reuse check and
+# `markdown-lint: false` skips the markdownlint check (mirroring the CI
+# input defaults); no stub found means both run, as in CI.
 # Exit codes: 0 all blocking checks passed, 1 a blocking check failed,
 # 2 environment error (download, hash mismatch, malformed tools.lock,
-# missing git/curl). Missing uvx/bunx skips a report-only check (never
-# blocks). Output: one PASS|FAIL|REPORT|SKIP line per check.
+# missing git/curl). Missing uvx/bunx skips a check with a notice (never
+# blocks); a reuse tool crash (Traceback/NoEncodingModuleError) is a SKIP
+# (never blocks). Output: one PASS|FAIL|SKIP line per check.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -250,6 +254,13 @@ stub_has() {
   grep -Eq "^[[:space:]]+$key:[[:space:]]*true([[:space:]]|#|$)" "$stub"
 }
 
+stub_has_false() {
+  local key=$1 stub
+  stub=$(caller_stub)
+  [ -n "$stub" ] || return 1
+  grep -Eq "^[[:space:]]+$key:[[:space:]]*false([[:space:]]|#|$)" "$stub"
+}
+
 # ---------------------------------------------------------------- checks
 
 # exclude_golden -> when the golden repo is checked out at $PWD/.golden
@@ -358,22 +369,21 @@ run_cargo_deny() {
 
 run_reuse() {
   if ! need_cmd uvx; then
-    notice "uvx not found; skipping reuse check (report-only, never blocks)"
+    notice "uvx not found; skipping reuse check (never blocks)"
     echo "SKIP reuse"
     return 0
   fi
   local lock_version out rc
   lock_row reuse
   lock_version=$LOCK_VERSION
-  echo "--- reuse (report): uvx --from 'reuse[charset-normalizer]==$lock_version' reuse lint"
+  echo "--- reuse (blocking): uvx --from 'reuse[charset-normalizer]==$lock_version' reuse lint"
   set +e
   out=$(uvx --from "reuse[charset-normalizer]==$lock_version" reuse lint 2>&1)
   rc=$?
   set -e
   # python-magic needs the system libmagic library, which is absent on some
   # machines (e.g. macOS without Homebrew); the charset-normalizer extra works
-  # everywhere, but a tool crash must not masquerade as findings in this
-  # report-only check.
+  # everywhere, but a tool crash must not masquerade as findings.
   case "$out" in
     *Traceback*|*NoEncodingModuleError*)
       notice "reuse lint crashed (missing libmagic or other tool error); treating as skip"
@@ -383,31 +393,33 @@ run_reuse() {
   esac
   printf '%s\n' "$out"
   if [ "$rc" -eq 0 ]; then
-    echo "REPORT reuse (compliant)"
+    echo "PASS reuse"
   else
-    echo "REPORT reuse (findings, exit $rc; report-only, does not block)"
+    echo "FAIL reuse (exit $rc)"
+    blocking_failed=1
   fi
 }
 
 run_markdownlint() {
   if ! need_cmd bunx; then
-    notice "bunx not found; skipping markdownlint check (report-only, never blocks)"
+    notice "bunx not found; skipping markdownlint check (never blocks)"
     echo "SKIP markdownlint"
     return 0
   fi
   local lock_version out rc
   lock_row markdownlint-cli2
   lock_version=$LOCK_VERSION
-  echo "--- markdownlint (report): bunx markdownlint-cli2@$lock_version '**/*.md' '!**/.golden/**'"
+  echo "--- markdownlint (blocking): bunx markdownlint-cli2@$lock_version '**/*.md' '!**/.golden/**'"
   set +e
   out=$(bunx "markdownlint-cli2@$lock_version" '**/*.md' '!**/.golden/**' 2>&1)
   rc=$?
   set -e
   printf '%s\n' "$out"
   if [ "$rc" -eq 0 ]; then
-    echo "REPORT markdownlint (clean)"
+    echo "PASS markdownlint"
   else
-    echo "REPORT markdownlint (findings, exit $rc; report-only, does not block)"
+    echo "FAIL markdownlint (exit $rc)"
+    blocking_failed=1
   fi
 }
 
@@ -430,8 +442,22 @@ if want cargo-deny; then
     echo "SKIP cargo-deny"
   fi
 fi
-if want reuse; then run_reuse; fi
-if want markdownlint; then run_markdownlint; fi
+if want reuse; then
+  if stub_has_false reuse; then
+    notice "reuse check skipped: caller stub sets reuse: false"
+    echo "SKIP reuse"
+  else
+    run_reuse
+  fi
+fi
+if want markdownlint; then
+  if stub_has_false markdown-lint; then
+    notice "markdownlint check skipped: caller stub sets markdown-lint: false"
+    echo "SKIP markdownlint"
+  else
+    run_markdownlint
+  fi
+fi
 
 if [ "$blocking_failed" -ne 0 ]; then
   echo "ci-local.sh: a blocking check failed (range $RANGE)"
