@@ -1,0 +1,13 @@
+# actionlint 1.7.12 (current latest) predates GitHub's July 2026
+# self-repository `uses:` syntax (rhysd/actionlint#711, fix in PR #732, not
+# yet released). The security-lint-sarif.yml wrapper must use the $/ form:
+# the workspace-relative ./ form resolves against the CALLER repository when
+# a reusable workflow is called cross-repo, so it cannot reference this
+# repo's security-lint.yml. Remove this ignore once actionlint supports $/.
+paths:
+  .github/workflows/security-lint-sarif.yml:
+    ignore:
+      - '^reusable workflow call "\$/'
+  .github/workflows/ci-result.yml:
+    ignore:
+      - '^reusable workflow call "\$/'

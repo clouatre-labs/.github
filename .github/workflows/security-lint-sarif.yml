@@ -1,11 +1,14 @@
 # Reusable security and lint jobs shared across the organization (SARIF
-# variant; zizmor uploads findings as code scanning results). Callers must
-# grant security-events: write and actions: read on the calling job. Repos
-# without SARIF upload call security-lint.yml instead.
-# Mirrors the lint-commits rollout pattern: callers pass a label when public
-# (org-level self-hosted runners do not serve public repos) and keep their
-# aggregate check named 'Security Result'; the effective check runs report as
-# '<caller job name> / <inner job name>'.
+# wrapper; a thin caller of security-lint.yml plus the SARIF-only jobs).
+# Callers must grant security-events: write and actions: read on the
+# SARIF-side jobs. Repos without SARIF upload call security-lint.yml
+# directly. The base workflow is called with aggregate: false so each SARIF
+# caller emits exactly one Security Result check, owned by this wrapper.
+# The $/ self-repository reference resolves against this repo (the reusable
+# workflow's defining repository) at the running commit, even when called
+# cross-repo (docs.github.com "Reuse workflows"; Actions changelog
+# 2026-07-30); the workspace-relative ./ form would wrongly resolve against
+# the caller repository and fail or silently run the caller's file.
 name: Security & Lint
 
 on:
@@ -22,7 +25,7 @@ on:
         type: boolean
         default: true
       zizmor:
-        description: Run the zizmor workflow audit
+        description: Run the zizmor workflow audit, uploading SARIF to code scanning
         required: false
         type: boolean
         default: true
@@ -41,16 +44,6 @@ on:
         required: false
         type: boolean
         default: false
-      furet-version:
-        description: furet-cli release to install; empty uses the furet linux-arm64 row in tools.lock
-        required: false
-        type: string
-        default: ""
-      furet-sha256:
-        description: SHA256 of the linux arm64 release tarball for furet-version; empty uses the furet linux-arm64 row in tools.lock
-        required: false
-        type: string
-        default: ""
       zizmor-min-severity:
         description: Minimum zizmor finding severity (low, medium, high)
         required: false
@@ -81,59 +74,36 @@ on:
         required: false
         type: boolean
         default: false
+      aggregate:
+        description: Emit the aggregate Security Result job (disable when another caller owns the aggregate)
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
-  secrets:
-    name: Secret scan
-    runs-on: ${{ inputs.label }}
-    if: ${{ inputs.secret-scan }}
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # betterleaks is the single secret scanner, pinned in tools.lock and
-      # shared with ci-local.sh so a local pass predicts a CI pass. The
-      # golden repo is checked out at the caller's pinned SHA so CI runs
-      # exactly the ci-local.sh that SHA ships.
-      - name: Checkout golden repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: ${{ github.workspace }}/.golden
-          persist-credentials: false
-      - name: Resolve scan range
-        id: range
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          base="$PR_BASE_SHA"
-          if [ -z "$base" ]; then
-            base="$PUSH_BEFORE"
-          fi
-          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
-            # zero or empty before SHA (first push / new branch): scan all
-            # of HEAD's history
-            echo "::notice::empty or all-zeros before SHA; scanning all of HEAD history"
-            base=$(git rev-list --max-parents=0 HEAD | head -n 1)
-          fi
-          echo "range=$base..HEAD" >> "$GITHUB_OUTPUT"
-      - name: Scan for committed secrets
-        env:
-          SCAN_RANGE: ${{ steps.range.outputs.range }}
-        run: |
-          set -euo pipefail
-          bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check secrets --range "$SCAN_RANGE"
+  # Everything from the base workflow except its zizmor job (replaced by the
+  # SARIF-uploading zizmor below) and its Security Result aggregate (owned by
+  # the security-result job below).
+  security-checks:
+    name: Security checks
+    uses: $/.github/workflows/security-lint.yml
+    with:
+      label: ${{ inputs.label }}
+      secret-scan: ${{ inputs.secret-scan }}
+      zizmor: false
+      reuse: ${{ inputs.reuse }}
+      markdown-lint: ${{ inputs.markdown-lint }}
+      zizmor-min-severity: ${{ inputs.zizmor-min-severity }}
+      zizmor-config: ${{ inputs.zizmor-config }}
+      markdownlint-globs: ${{ inputs.markdownlint-globs }}
+      markdown-lint-install: ${{ inputs.markdown-lint-install }}
+      markdown-extra-check: ${{ inputs.markdown-extra-check }}
+      cargo-deny: ${{ inputs.cargo-deny }}
+      furet: ${{ inputs.furet }}
+      aggregate: false
 
   zizmor:
     name: Workflow SHA pinning
@@ -175,81 +145,6 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           config: ${{ inputs.zizmor-config }}
 
-  reuse:
-    name: REUSE Compliance
-    runs-on: ${{ inputs.label }}
-    if: ${{ inputs.reuse }}
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Checkout golden repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: ${{ github.workspace }}/.golden
-          persist-credentials: false
-      - name: Read reuse version from tools.lock
-        id: reuse-version
-        run: |
-          set -euo pipefail
-          version=$(awk '$1 == "reuse" && $3 == "linux-arm64" {print $2}' "${{ github.workspace }}/.golden/tools.lock")
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::malformed or missing reuse linux-arm64 row in tools.lock: '$version'"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Check REUSE compliance
-        env:
-          REUSE_VERSION: ${{ steps.reuse-version.outputs.version }}
-        run: |
-          set -euo pipefail
-          uvx --from "reuse[charset-normalizer]==$REUSE_VERSION" reuse lint
-
-  markdown-lint:
-    name: Lint markdown
-    runs-on: ${{ inputs.label }}
-    if: ${{ inputs.markdown-lint }}
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Lint with markdownlint-cli2
-        # before any caller-supplied install, so node_modules markdown files
-        # pulled in by markdown-lint-install never leak into the lint globs
-        # (matches the original inline job ordering)
-        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
-        with:
-          globs: ${{ inputs.markdownlint-globs }}
-      # npx/node are not on the hosted arm runner image; callers using
-      # markdown-lint-install or markdown-extra-check almost always need Node.
-      - name: Set up Node.js
-        if: inputs.markdown-lint-install != '' || inputs.markdown-extra-check != ''
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26"
-      - name: Install dependencies
-        if: inputs.markdown-lint-install != ''
-        env:
-          MARKDOWN_LINT_INSTALL: ${{ inputs.markdown-lint-install }}
-        run: bash -c "$MARKDOWN_LINT_INSTALL"
-      - name: Extra markdown checks
-        if: inputs.markdown-extra-check != ''
-        env:
-          MARKDOWN_EXTRA_CHECK: ${{ inputs.markdown-extra-check }}
-        run: bash -c "$MARKDOWN_EXTRA_CHECK"
-
   furet:
     name: Furet scan (SARIF)
     runs-on: ${{ inputs.label }}
@@ -263,21 +158,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Resolve furet version (tools.lock fallback)
-        if: inputs.furet-version == '' || inputs.furet-sha256 == ''
-        env:
-          FURET_VERSION_INPUT: ${{ inputs.furet-version }}
-          FURET_SHA256_INPUT: ${{ inputs.furet-sha256 }}
-        run: |
-          set -euo pipefail
-          if [ -n "$FURET_VERSION_INPUT" ] && [ -z "$FURET_SHA256_INPUT" ]; then
-            echo "::error::furet-version set without furet-sha256; partial overrides are not supported (empty both or fill both)"
-            exit 1
-          fi
-          if [ -z "$FURET_VERSION_INPUT" ] && [ -n "$FURET_SHA256_INPUT" ]; then
-            echo "::error::furet-sha256 set without furet-version; partial overrides are not supported (empty both or fill both)"
-            exit 1
-          fi
       - name: Checkout golden repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -285,48 +165,16 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: ${{ github.workspace }}/.golden
           persist-credentials: false
-      - name: Read furet linux-arm64 row from tools.lock
-        id: furet-lock
-        run: |
-          set -euo pipefail
-          version=$(awk '$1 == "furet" && $3 == "linux-arm64" {print $2}' .golden/tools.lock)
-          sha=$(awk '$1 == "furet" && $3 == "linux-arm64" {print $4}' .golden/tools.lock)
-          if [ -z "$version" ] || [ -z "$sha" ]; then
-            echo "::error::malformed or missing furet linux-arm64 row in tools.lock"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
-      - name: Install furet (prebuilt, SHA256-pinned)
+      - name: Scan with furet via ci-local.sh (SARIF)
+        # ci-local.sh installs furet from tools.lock and writes the SARIF
+        # report to FURET_SARIF_OUT. Capture the gate exit code so the SARIF
+        # upload still happens when findings exist, then fail the job on it.
         env:
-          FURET_VERSION_INPUT: ${{ inputs.furet-version }}
-          FURET_SHA256_INPUT: ${{ inputs.furet-sha256 }}
-          FURET_LOCK_VERSION: ${{ steps.furet-lock.outputs.version }}
-          FURET_LOCK_SHA256: ${{ steps.furet-lock.outputs.sha256 }}
-        # Download to $RUNNER_TEMP, not the checkout: furet scans . and must
-        # not see its own tarball. All org runners are arm64 Linux, so a
-        # single asset covers them; empty version/sha inputs resolve to the
-        # furet linux-arm64 row in tools.lock (resolve step above).
-        run: |
-          FURET_VERSION="$FURET_VERSION_INPUT"
-          FURET_SHA256="$FURET_SHA256_INPUT"
-          if [ -z "$FURET_VERSION" ]; then FURET_VERSION="$FURET_LOCK_VERSION"; fi
-          if [ -z "$FURET_SHA256" ]; then FURET_SHA256="$FURET_LOCK_SHA256"; fi
-          cd "$RUNNER_TEMP"
-          asset="furet-${FURET_VERSION}-aarch64-unknown-linux-gnu.tar.gz"
-          curl -fsSL --proto '=https' -o "$asset" \
-            "https://github.com/clouatre-labs/furet.sh/releases/download/v${FURET_VERSION}/${asset}"
-          echo "${FURET_SHA256}  ${asset}" | sha256sum -c -
-          tar xzf "$asset"
-          echo "$RUNNER_TEMP/furet-aarch64-unknown-linux-gnu" >> "$GITHUB_PATH"
-      - name: Scan with furet (SARIF)
-        # Capture the gate exit code so the SARIF upload still happens when
-        # findings exist, then fail the job on it.
-        env:
+          FURET_SARIF_OUT: furet.sarif
           FURET_GATE: furet-exit-code
         run: |
           set +e
-          furet scan --output sarif --fail-on issue . > furet.sarif
+          bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check furet
           echo "$?" > "$FURET_GATE"
       - name: Upload furet SARIF
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
@@ -335,41 +183,17 @@ jobs:
       - name: Gate on furet exit code
         run: "exit \"$(cat furet-exit-code)\""
 
-  cargo-deny:
-    name: Cargo deny
-    runs-on: ${{ inputs.label }}
-    if: ${{ inputs.cargo-deny }}
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Checkout golden repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: ${{ github.workspace }}/.golden
-          persist-credentials: false
-      - name: Cargo deny check via ci-local.sh
-        run: |
-          set -euo pipefail
-          bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check cargo-deny
-
   security-result:
     name: Security Result
     runs-on: ${{ inputs.label }}
-    needs: [secrets, zizmor, reuse, markdown-lint, furet, cargo-deny]
-    if: always()
+    needs: [security-checks, zizmor, furet]
+    if: ${{ always() && inputs.aggregate }}
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Check all security jobs passed
         run: |
-          for result in "${{ needs.secrets.result }}" "${{ needs.zizmor.result }}" "${{ needs.reuse.result }}" "${{ needs.markdown-lint.result }}" "${{ needs.furet.result }}" "${{ needs.cargo-deny.result }}"; do
+          for result in "${{ needs.security-checks.result }}" "${{ needs.zizmor.result }}" "${{ needs.furet.result }}"; do
             if [[ "$result" != "success" && "$result" != "skipped" ]]; then
               echo "Security check failed or cancelled: $result"
               exit 1
