@@ -1,0 +1,13 @@
+# zizmor config for this repository (the golden-workflows hub).
+# The `# main` pins on clouatre-labs/.github/actions/* references are
+# intentional Renovate-tracked digest pins (see docs/golden-workflows.md,
+# "Renovate disables a pin that is a bare SHA without a version comment"),
+# so the ref-version-mismatch audit is expected to fire on the files
+# carrying them. Fleet repos list their stub files the same way.
+rules:
+  ref-version-mismatch:
+    ignore:
+      # zizmor matches ignore entries by base file name
+      - security-lint.yml
+      - security-lint-sarif.yml
+      - runner-watchdog.yml

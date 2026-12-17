@@ -61,10 +61,75 @@ jobs:
           echo "$version (pinned $pinned)"
           [[ "$version" == "gh version $pinned "* ]]
 
+  # Furet parity check moved here from the reusable golden workflows (it is
+  # this repo's own concern, not a caller's): the furet-version/furet-sha256
+  # defaults in BOTH golden workflow files must match the tools.lock furet
+  # linux-arm64 row, so a tools.lock bump that misses a workflow default fails
+  # loudly. Only runs when the PR touches tools.lock or a security-lint
+  # workflow.
+  furet-parity:
+    name: Furet parity
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Detect relevant changes
+        id: changed
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" \
+            | grep -q -e '^tools\.lock$' -e '^\.github/workflows/security-lint.*\.yml$'; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Skip notice
+        if: steps.changed.outputs.changed != 'true'
+        run: |
+          echo "::notice::furet-parity skipped: the PR does not touch tools.lock or security-lint workflows"
+      - name: Check furet defaults match tools.lock
+        if: steps.changed.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          lock_version=$(awk '$1 == "furet" && $3 == "linux-arm64" {print $2}' tools.lock)
+          lock_sha=$(awk '$1 == "furet" && $3 == "linux-arm64" {print $4}' tools.lock)
+          if [ -z "$lock_version" ] || [ -z "$lock_sha" ]; then
+            echo "::error::malformed or missing furet linux-arm64 row in tools.lock"
+            exit 1
+          fi
+          get_default() {
+            awk -v key="$1" '
+              $0 ~ "^      " key ": *$" { grab = 1; next }
+              grab && $0 ~ /^        default:/ {
+                sub(/^.*default: */, ""); gsub(/"/, ""); print; exit
+              }
+              grab && $0 ~ /^      [a-z-]+:/ { grab = 0 }
+            ' "$2"
+          }
+          rc=0
+          for wf in .github/workflows/security-lint.yml .github/workflows/security-lint-sarif.yml; do
+            wf_version=$(get_default furet-version "$wf")
+            wf_sha=$(get_default furet-sha256 "$wf")
+            if [ "$wf_version" != "$lock_version" ] || [ "$wf_sha" != "$lock_sha" ]; then
+              echo "::error::$wf furet defaults ($wf_version / $wf_sha) differ from tools.lock ($lock_version / $lock_sha)"
+              rc=1
+            fi
+          done
+          exit $rc
+
   ci-result:
     name: CI Result
     runs-on: ubuntu-26.04-arm
-    needs: [setup-chrome, setup-gh]
+    needs: [setup-chrome, setup-gh, furet-parity]
     if: always()
     permissions: {}
     steps:
