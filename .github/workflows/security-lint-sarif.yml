@@ -36,6 +36,21 @@ on:
         required: false
         type: boolean
         default: true
+      furet:
+        description: Run the furet deterministic security scan (opt-in), uploading SARIF to code scanning
+        required: false
+        type: boolean
+        default: false
+      furet-version:
+        description: furet-cli release to install (pinned; bump together with furet-sha256)
+        required: false
+        type: string
+        default: "0.4.2"
+      furet-sha256:
+        description: SHA256 of the linux arm64 release tarball for furet-version
+        required: false
+        type: string
+        default: "ad186e58e1aa19e2cb5cab4725aa75ddc8f5b6608c995c34ff647d890adeb717"
       zizmor-min-severity:
         description: Minimum zizmor finding severity (low, medium, high)
         required: false
@@ -161,17 +176,62 @@ jobs:
           MARKDOWN_EXTRA_CHECK: ${{ inputs.markdown-extra-check }}
         run: bash -c "$MARKDOWN_EXTRA_CHECK"
 
+  furet:
+    name: Furet scan (SARIF)
+    runs-on: ${{ inputs.label }}
+    if: ${{ inputs.furet }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # furet SARIF upload
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install furet (prebuilt, SHA256-pinned)
+        env:
+          FURET_VERSION: ${{ inputs.furet-version }}
+          FURET_SHA256: ${{ inputs.furet-sha256 }}
+        # Download to $RUNNER_TEMP, not the checkout: furet scans . and must
+        # not see its own tarball. All org runners are arm64 Linux, so a
+        # single asset covers them; bump furet-sha256 together with
+        # furet-version on every version bump.
+        run: |
+          cd "$RUNNER_TEMP"
+          asset="furet-${FURET_VERSION}-aarch64-unknown-linux-gnu.tar.gz"
+          curl -fsSL --proto '=https' -o "$asset" \
+            "https://github.com/clouatre-labs/furet.sh/releases/download/v${FURET_VERSION}/${asset}"
+          echo "${FURET_SHA256}  ${asset}" | sha256sum -c -
+          tar xzf "$asset"
+          echo "$RUNNER_TEMP/furet-aarch64-unknown-linux-gnu" >> "$GITHUB_PATH"
+      - name: Scan with furet (SARIF)
+        # Capture the gate exit code so the SARIF upload still happens when
+        # findings exist, then fail the job on it.
+        env:
+          FURET_GATE: furet-exit-code
+        run: |
+          set +e
+          furet scan --output sarif --fail-on issue . > furet.sarif
+          echo "$?" > "$FURET_GATE"
+      - name: Upload furet SARIF
+        uses: github/codeql-action/upload-sarif@1b168cd39490f61582a9beae412bb7057a6b2c4e # v4.31.8
+        with:
+          sarif_file: furet.sarif
+      - name: Gate on furet exit code
+        run: "exit \"$(cat furet-exit-code)\""
+
   security-result:
     name: Security Result
     runs-on: ${{ inputs.label }}
-    needs: [secrets, zizmor, reuse, markdown-lint]
+    needs: [secrets, zizmor, reuse, markdown-lint, furet]
     if: always()
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Check all security jobs passed
         run: |
-          for result in "${{ needs.secrets.result }}" "${{ needs.zizmor.result }}" "${{ needs.reuse.result }}" "${{ needs.markdown-lint.result }}"; do
+          for result in "${{ needs.secrets.result }}" "${{ needs.zizmor.result }}" "${{ needs.reuse.result }}" "${{ needs.markdown-lint.result }}" "${{ needs.furet.result }}"; do
             if [[ "$result" != "success" && "$result" != "skipped" ]]; then
               echo "Security check failed or cancelled: $result"
               exit 1

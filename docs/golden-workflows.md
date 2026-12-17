@@ -13,7 +13,10 @@ This org standardizes CI through reusable golden workflows in
 - `security-lint.yml` / `security-lint-sarif.yml` - secret scanning
   (TruffleHog), zizmor audit, REUSE compliance, markdownlint, and an opt-in
   furet scan; `-sarif` also
-  uploads zizmor findings to code scanning. Every job, including the
+  uploads zizmor findings to code scanning; both variants carry the same
+  opt-in furet job — the base gates on the `furet scan` exit code, the
+  `-sarif` variant additionally uploads `furet.sarif` to code scanning
+  (and still gates on the same exit code). Every job, including the
   `runner-policy` audit, runs on the caller's `label` input (default
   `oci-arm`); the audit only reads workflow files and the visibility API.
   The furet job is opt-in (`furet: false` default); callers flip it on. It
