@@ -56,13 +56,13 @@ EOF
 
 ## Decisions
 
-- **Golden workflows over per-repo copies.** Commitlint, TruffleHog,
+- **Golden workflows over per-repo copies.** Commitlint, betterleaks,
   zizmor, REUSE, markdownlint, runner-policy, and setup actions live
   once in `clouatre-labs/.github`, pinned by full commit SHA; weekly
   drift is checked by `golden-drift-audit.yml`.
 - **Single required check `CI Result`.** `ci.yml` calls the golden
   `lint-commits` and `security-lint` workflows; `security-lint` runs
-  TruffleHog (verified-secret scan), zizmor, REUSE, markdownlint-cli2,
+  betterleaks (secret scan), zizmor, REUSE, markdownlint-cli2,
   and the runner-policy audit. Callers uploading zizmor findings as
   SARIF use `security-lint-sarif.yml` instead.
 - **Renovate config lives at `.github/renovate.json`**, extending the
