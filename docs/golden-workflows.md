@@ -16,10 +16,12 @@ This org standardizes CI through reusable golden workflows in
   uploads zizmor findings to code scanning. Every job, including the
   `runner-policy` audit, runs on the caller's `label` input (default
   `oci-arm`); the audit only reads workflow files and the visibility API.
-  The furet job is opt-in (`furet: false` default until furet binaries ship);
-  callers flip it on and may override the pinned `furet-version` (default
-  `0.4.1`). It installs `furet-cli` via cargo and gates on
-  `furet scan --fail-on issue .`.
+  The furet job is opt-in (`furet: false` default); callers flip it on. It
+  installs the prebuilt v0.4.2 linux/arm64 release binary into `$RUNNER_TEMP`
+  (kept out of the checkout because `furet scan .` must not scan its own
+  tarball), SHA256-pinned via `furet-sha256`, and gates on
+  `furet scan --fail-on issue .`. A version bump must update `furet-version`
+  and `furet-sha256` together.
 - `runner-watchdog.yml` - alerts when `oci-arm` runs stay queued past 20
   minutes; takes a `label` input (default `ubuntu-26.04-arm`, hosted, so it
   works when self-hosted is down; private callers pass `oci-arm`).

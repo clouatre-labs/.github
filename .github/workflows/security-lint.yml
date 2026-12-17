@@ -63,15 +63,20 @@ on:
         type: string
         default: ""
       furet:
-        description: Run the furet deterministic security scan (opt-in until binaries ship)
+        description: Run the furet deterministic security scan (opt-in)
         required: false
         type: boolean
         default: false
       furet-version:
-        description: furet-cli version to install (pinned)
+        description: furet-cli release to install (pinned; bump together with furet-sha256)
         required: false
         type: string
-        default: "0.4.1"
+        default: "0.4.2"
+      furet-sha256:
+        description: SHA256 of the linux arm64 release tarball for furet-version
+        required: false
+        type: string
+        default: "ad186e58e1aa19e2cb5cab4725aa75ddc8f5b6608c995c34ff647d890adeb717"
 
 permissions:
   contents: read
@@ -185,12 +190,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-      - name: Install furet-cli
+      - name: Install furet (prebuilt, SHA256-pinned)
         env:
           FURET_VERSION: ${{ inputs.furet-version }}
-        run: cargo install furet-cli --locked --version "$FURET_VERSION"
+          FURET_SHA256: ${{ inputs.furet-sha256 }}
+        # Download to $RUNNER_TEMP, not the checkout: furet scans . and must
+        # not see its own tarball. All org runners are arm64 Linux, so a
+        # single asset covers them; bump furet-sha256 together with
+        # furet-version on every version bump.
+        run: |
+          cd "$RUNNER_TEMP"
+          asset="furet-${FURET_VERSION}-aarch64-unknown-linux-gnu.tar.gz"
+          curl -fsSL --proto '=https' -o "$asset" \
+            "https://github.com/clouatre-labs/furet.sh/releases/download/v${FURET_VERSION}/${asset}"
+          echo "${FURET_SHA256}  ${asset}" | sha256sum -c -
+          tar xzf "$asset"
+          echo "$RUNNER_TEMP/furet-aarch64-unknown-linux-gnu" >> "$GITHUB_PATH"
       - name: Scan with furet
         run: furet scan --fail-on issue .
 
