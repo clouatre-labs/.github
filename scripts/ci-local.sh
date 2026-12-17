@@ -319,10 +319,16 @@ run_secrets() {
 run_zizmor() {
   local bin args=() out rc
   bin=$(install_tool zizmor)
+  # Online audits change results (CI runs them with github.token); borrow the
+  # gh CLI token when GH_TOKEN is unset so a local pass predicts CI.
+  if [ -z "${GH_TOKEN:-}" ] && need_cmd gh; then
+    GH_TOKEN=$(gh auth token 2>/dev/null || true)
+    export GH_TOKEN
+  fi
   if [ -n "${GH_TOKEN:-}" ]; then
     notice "GH_TOKEN set; zizmor online audits enabled"
   else
-    notice "GH_TOKEN not set; running zizmor with --no-online-audits"
+    notice "no GH_TOKEN or gh login; running zizmor with --no-online-audits"
     args+=(--no-online-audits)
   fi
   echo "--- zizmor (blocking): zizmor ${args[*]} --min-severity medium ."
