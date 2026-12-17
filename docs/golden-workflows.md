@@ -26,7 +26,8 @@ This org standardizes CI through reusable golden workflows in
   scan .` must not scan its own tarball), SHA256-pinned via `furet-sha256`,
   and gates on `furet scan --fail-on issue .`. A version bump must update
   `tools.lock`, `furet-version` and `furet-sha256` together (the `Furet
-  parity` job fails when the workflow defaults drift from `tools.lock`).
+  parity` job in this repo's own CI (ci-result.yml) fails when the workflow
+  defaults drift from `tools.lock`).
 - `tools.lock` - the pinned tool manifest (tool, version, platform, SHA256,
   URL per row) that `scripts/ci-local.sh` installs and verifies from; the
   zizmor and reuse jobs read their versions from it. See Run locally below.
