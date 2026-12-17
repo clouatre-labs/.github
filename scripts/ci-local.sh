@@ -290,48 +290,23 @@ caller_stub() {
   return 0
 }
 
-stub_has() {
-  local key=$1 stub
-  stub=$(caller_stub)
-  [ -n "$stub" ] || return 1
-  grep -Eq "^[[:space:]]+$key:[[:space:]]*true([[:space:]]|#|$)" "$stub"
-}
-
-stub_has_false() {
-  local key=$1 stub
-  stub=$(caller_stub)
-  [ -n "$stub" ] || return 1
-  grep -Eq "^[[:space:]]+$key:[[:space:]]*false([[:space:]]|#|$)" "$stub"
-}
-
-# stub_scalar KEY -> the caller stub's single-line scalar value for KEY
-# (e.g. `zizmor-config: zizmor.yml`). Empty output means the stub does not
-# set it; the caller then uses its default.
-stub_scalar() {
-  local key=$1 stub line
+# stub_get KEY -> the caller stub's value for KEY: a single-line scalar
+# (`furet: true`, `zizmor-config: zizmor.yml`), or the lines of a `KEY: |`
+# block (one markdownlint glob per line). Empty when unset or no stub.
+stub_get() {
+  local stub
   stub=$(caller_stub)
   [ -n "$stub" ] || return 0
-  line=$(grep -E "^[[:space:]]+$key:[[:space:]]*[^[:space:]#|]" "$stub" | head -n 1 || true)
-  [ -n "$line" ] || return 0
-  line=${line#*"$key":}
-  line=$(printf '%s\n' "$line" | sed -E 's/^[[:space:]]+//')
-  printf '%s\n' "$line"
-  return 0
-}
-
-# stub_globs KEY -> the caller stub's KEY block-scalar lines (one glob per
-# line), mirroring the markdownlint-globs input the CI job receives. Empty
-# output means the stub does not set it; the caller then uses its default.
-stub_globs() {
-  local key=$1 stub
-  stub=$(caller_stub)
-  [ -n "$stub" ] || return 0
-  awk -v key="$key" '
-    $0 ~ "^[[:space:]]+" key ": *[|>][[:space:]]*$" { grab = 1; next }
+  awk -v key="$1" '
     grab {
       if ($0 ~ /^[[:space:]]*$/) { next }
-      if ($0 ~ /^[[:space:]]{6,}[^[:space:]#]/) { sub(/^[[:space:]]+/, ""); print }
-      else { exit }
+      if ($0 !~ /^[[:space:]]{6,}[^[:space:]#]/) { exit }
+      sub(/^[[:space:]]+/, ""); print; next
+    }
+    $0 ~ "^[[:space:]]+" key ":" {
+      v = $0; sub("^[[:space:]]+" key ":[[:space:]]*", "", v)
+      if (v ~ /^[|>][[:space:]]*$/) { grab = 1; next }
+      if (v ~ /^[^#|]/) { sub(/[[:space:]]+(#.*)?$/, "", v); print v; exit }
     }
   ' "$stub"
 }
@@ -378,7 +353,7 @@ run_zizmor() {
     echo "SKIP zizmor"
     return 0
   fi
-  config=$(stub_scalar zizmor-config)
+  config=$(stub_get zizmor-config)
   echo "--- zizmor (blocking): zizmor --min-severity medium ."
   set +e
   if [ -n "$config" ]; then
@@ -497,7 +472,7 @@ run_markdownlint() {
     return 0
   fi
   globs=()
-  while IFS= read -r g; do globs+=("$g"); done < <(stub_globs markdownlint-globs)
+  while IFS= read -r g; do globs+=("$g"); done < <(stub_get markdownlint-globs)
   if [ "${#globs[@]}" -eq 0 ]; then globs=('**/*.md'); fi
   globs+=('!**/.golden/**')
   # CI lints a clean checkout of the commit; locally, lint a clean export of
@@ -537,19 +512,19 @@ if want zizmor; then
   fi
 fi
 if want furet; then
-  if [ "$explicit" -eq 1 ] || stub_has furet; then run_furet; else
+  if [ "$explicit" -eq 1 ] || [ "$(stub_get furet)" = true ]; then run_furet; else
     notice "furet check skipped: caller stub does not set furet: true"
     echo "SKIP furet"
   fi
 fi
 if want cargo-deny; then
-  if [ "$explicit" -eq 1 ] || stub_has cargo-deny; then run_cargo_deny; else
+  if [ "$explicit" -eq 1 ] || [ "$(stub_get cargo-deny)" = true ]; then run_cargo_deny; else
     notice "cargo-deny check skipped: caller stub does not set cargo-deny: true"
     echo "SKIP cargo-deny"
   fi
 fi
 if want reuse; then
-  if [ "$explicit" -eq 0 ] && stub_has_false reuse; then
+  if [ "$explicit" -eq 0 ] && [ "$(stub_get reuse)" = false ]; then
     notice "reuse check skipped: caller stub sets reuse: false"
     echo "SKIP reuse"
   else
@@ -557,7 +532,7 @@ if want reuse; then
   fi
 fi
 if want markdownlint; then
-  if [ "$explicit" -eq 0 ] && stub_has_false markdown-lint; then
+  if [ "$explicit" -eq 0 ] && [ "$(stub_get markdown-lint)" = false ]; then
     notice "markdownlint check skipped: caller stub sets markdown-lint: false"
     echo "SKIP markdownlint"
   else

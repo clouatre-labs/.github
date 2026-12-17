@@ -3,8 +3,11 @@
 # Compares every public repo's `clouatre-labs/.github/.github/workflows/*.yml@SHA`
 # and `clouatre-labs/.github/actions/*@SHA` pins against the head commit of
 # this repo's main branch, the same target the org Renovate preset follows
-# through each pin's `# main` version comment. Pins without that comment are
-# reported as untracked because Renovate skips them. Private repos are
+# through each pin's `# main` version comment. A `# main` pin counts as drift
+# only when it differs from that head and its pinned commit is more than 7
+# days old (an API failure counts as old), so routine golden commits that
+# Renovate has yet to roll out do not fail the audit. Pins without that
+# comment are reported as untracked because Renovate skips them. Private repos are
 # audited separately from a private ops workflow so private repo names never
 # appear in public Actions logs. On drift or untracked pins, opens one issue
 # per affected repo and fails so CI Result goes red; remediation (signed
@@ -59,12 +62,18 @@ jobs:
                       if [ "${ref,,}" != "main" ]; then
                         echo "$org|$repo|$wf|$file|$sha|$GOLDEN_SHA|untracked" >> drift-report.txt
                       elif [ "$sha" != "$GOLDEN_SHA" ]; then
-                        echo "$org|$repo|$wf|$file|$sha|$GOLDEN_SHA|drift" >> drift-report.txt
+                        date=$(gh api "repos/$ORG/.github/commits/$sha" --jq .commit.committer.date 2>/dev/null) || date=""
+                        if [[ "$date" < "$CUTOFF" ]]; then
+                          echo "$org|$repo|$wf|$file|$sha|$GOLDEN_SHA|drift" >> drift-report.txt
+                        fi
                       fi
                     done
               done
             done
           }
+          # Pins whose commit is newer than this are within Renovate's
+          # rollout window; an empty (failed) date sorts before it, as drift.
+          CUTOFF=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
           : > drift-report.txt
           audit_org "$ORG" "$GH_TOKEN"
           audit_org "$APTU_DEV_ORG" "$APTU_DEV_TOKEN"
