@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:best-practices"],
   "labels": ["dependencies"],
-  "minimumReleaseAge": "3 days",
+  "minimumReleaseAge": "7 days",
   "platformAutomerge": true,
   "dependencyDashboard": {
     "enabled": false
@@ -10,6 +10,12 @@
   "schedule": ["before 6am on monday"],
   "timezone": "UTC",
   "packageRules": [
+    {
+      "description": "7-day release age for npm, overriding the 3 days from security:minimumReleaseAgeNpm (config:best-practices); security updates still bypass it",
+      "matchDatasources": ["npm"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "minimumReleaseAge": "7 days"
+    },
     {
       "description": "Follow the golden hub head without soak or schedule; the weekly drift audit compares against this head",
       "matchManagers": [
