@@ -11,7 +11,8 @@ This org standardizes CI through reusable golden workflows in
 - `app-commit.yml` - commits a job's working-tree changes to the caller's
   branch as the org GitHub App (see App commits below).
 - `security-lint.yml` / `security-lint-sarif.yml` - secret scanning
-  (TruffleHog), zizmor audit, REUSE compliance, markdownlint, and an opt-in
+  (betterleaks, the scanner pinned in `tools.lock`), zizmor audit, REUSE
+  compliance, markdownlint, and an opt-in
   furet scan; `-sarif` also
   uploads zizmor findings to code scanning; both variants carry the same
   opt-in furet job — the base gates on the `furet scan` exit code, the
@@ -20,11 +21,15 @@ This org standardizes CI through reusable golden workflows in
   `runner-policy` audit, runs on the caller's `label` input (default
   `oci-arm`); the audit only reads workflow files and the visibility API.
   The furet job is opt-in (`furet: false` default); callers flip it on. It
-  installs the prebuilt v0.4.2 linux/arm64 release binary into `$RUNNER_TEMP`
-  (kept out of the checkout because `furet scan .` must not scan its own
-  tarball), SHA256-pinned via `furet-sha256`, and gates on
-  `furet scan --fail-on issue .`. A version bump must update `furet-version`
-  and `furet-sha256` together.
+  installs the prebuilt linux/arm64 release binary at the version pinned in
+  `tools.lock` into `$RUNNER_TEMP` (kept out of the checkout because `furet
+  scan .` must not scan its own tarball), SHA256-pinned via `furet-sha256`,
+  and gates on `furet scan --fail-on issue .`. A version bump must update
+  `tools.lock`, `furet-version` and `furet-sha256` together (the `Furet
+  parity` job fails when the workflow defaults drift from `tools.lock`).
+- `tools.lock` - the pinned tool manifest (tool, version, platform, SHA256,
+  URL per row) that `scripts/ci-local.sh` installs and verifies from; the
+  zizmor and reuse jobs read their versions from it. See Run locally below.
 - `runner-watchdog.yml` - alerts when `oci-arm` runs stay queued past 20
   minutes; takes a `label` input (default `ubuntu-26.04-arm`, hosted, so it
   works when self-hosted is down; private callers pass `oci-arm`).
@@ -76,6 +81,38 @@ This org standardizes CI through reusable golden workflows in
   audited separately from a private ops workflow using a short-lived org
   GitHub App token so private repository names and workflow paths never
   appear in public Actions logs.
+
+## Run locally
+
+`scripts/ci-local.sh` runs the same checks as the golden security workflows,
+at the exact versions pinned in `tools.lock`, so a local pass predicts a CI
+pass. It parses `tools.lock`, downloads each binary into
+`${XDG_CACHE_HOME:-$HOME/.cache}/ci-local/<tool>-<version>/` and verifies its
+SHA256 before first use (and on every use); a mismatch deletes the download
+and exits 2.
+
+```sh
+bash scripts/ci-local.sh                       # all checks, default range
+bash scripts/ci-local.sh --range A..B          # explicit commit range
+bash scripts/ci-local.sh --check secrets       # one check, repeatable
+```
+
+Checks: `secrets` (betterleaks) and `zizmor` block; `furet` and `cargo-deny`
+block when opted in; `reuse` and `markdownlint` report only. The default
+range is `$(git merge-base origin/HEAD HEAD)..HEAD`, falling back to
+`origin/main..HEAD`. Locally, `zizmor` runs only when the range touches
+`.github/workflows/` or `**/action.y*ml`; online audits need `GH_TOKEN`, so
+without it zizmor runs with `--no-online-audits`. Missing `uvx` or `bunx`
+skips the report-only check with a notice.
+
+Output is one summary line per check (`PASS`, `FAIL`, `REPORT` or `SKIP`).
+Exit codes: `0` every blocking check passed, `1` a blocking check failed,
+`2` environment error (download failure, hash mismatch, malformed
+`tools.lock`, missing `git`/`curl`).
+
+Opt-in checks need nothing new: the same stub line that turns them on in CI
+(`furet: true` / `cargo-deny: true` in the caller workflow under
+`.github/workflows/`) turns them on locally.
 
 ## Org dependency contract
 
