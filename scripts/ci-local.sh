@@ -261,6 +261,23 @@ stub_has_false() {
   grep -Eq "^[[:space:]]+$key:[[:space:]]*false([[:space:]]|#|$)" "$stub"
 }
 
+# stub_globs KEY -> the caller stub's KEY block-scalar lines (one glob per
+# line), mirroring the markdownlint-globs input the CI job receives. Empty
+# output means the stub does not set it; the caller then uses its default.
+stub_globs() {
+  local key=$1 stub
+  stub=$(caller_stub)
+  [ -n "$stub" ] || return 0
+  awk -v key="$key" '
+    $0 ~ "^[[:space:]]+" key ": *[|>][[:space:]]*$" { grab = 1; next }
+    grab {
+      if ($0 ~ /^[[:space:]]*$/) { next }
+      if ($0 ~ /^[[:space:]]{6,}[^[:space:]#]/) { sub(/^[[:space:]]+/, ""); print }
+      else { exit }
+    }
+  ' "$stub"
+}
+
 # ---------------------------------------------------------------- checks
 
 # exclude_golden -> when the golden repo is checked out at $PWD/.golden
@@ -406,12 +423,16 @@ run_markdownlint() {
     echo "SKIP markdownlint"
     return 0
   fi
-  local lock_version out rc
+  local lock_version out rc globs
   lock_row markdownlint-cli2
   lock_version=$LOCK_VERSION
-  echo "--- markdownlint (blocking): bunx markdownlint-cli2@$lock_version '**/*.md' '!**/.golden/**'"
+  globs=()
+  while IFS= read -r g; do globs+=("$g"); done < <(stub_globs markdownlint-globs)
+  if [ ${#globs[@]} -eq 0 ]; then globs=('**/*.md'); fi
+  globs+=('!**/.golden/**')
+  echo "--- markdownlint (blocking): bunx markdownlint-cli2@$lock_version ${globs[*]}"
   set +e
-  out=$(bunx "markdownlint-cli2@$lock_version" '**/*.md' '!**/.golden/**' 2>&1)
+  out=$(bunx "markdownlint-cli2@$lock_version" "${globs[@]}" 2>&1)
   rc=$?
   set -e
   printf '%s\n' "$out"
