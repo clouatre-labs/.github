@@ -319,7 +319,7 @@ jobs:
         # The oci-arm runner image has no gh; pinned and SHA256-verified, as in
         # dotfiles runner-stats.yml. Reusable workflows resolve local ./ paths
         # against the caller repo, so reference the action by owner/repo/path@SHA.
-        uses: clouatre-labs/.github/actions/setup-gh@41418045a9724c7527f87540cdafeed930e17fa4 # main
+        uses: clouatre-labs/.github/actions/setup-gh@45c44b4a20ab22920dc890cf1b961b29cde2f098 # main
       - name: Enforce org runner-label policy
         run: |
           set -euo pipefail
