@@ -499,18 +499,25 @@ run_markdownlint() {
   globs=()
   while IFS= read -r g; do globs+=("$g"); done < <(stub_globs markdownlint-globs)
   if [ "${#globs[@]}" -eq 0 ]; then globs=('**/*.md'); fi
-  # CI lints a clean checkout: never lint the .golden checkout or untracked
-  # dependency trees (node_modules is gitignored, so CI never has it).
-  globs+=('!**/.golden/**' '!**/node_modules/**')
+  globs+=('!**/.golden/**')
+  # CI lints a clean checkout of the commit; locally, lint a clean export of
+  # the pushed commit so untracked or gitignored files (worktrees,
+  # node_modules) never cause a result CI would not see.
+  local dir=. rev=${RANGE##*..}
+  if [ -z "${GITHUB_ACTIONS:-}" ]; then
+    dir=$(mktemp -d)
+    git archive "${rev:-HEAD}" | tar -x -C "$dir"
+  fi
   echo "--- markdownlint (blocking): $runner_cmd markdownlint-cli2@$lock_version ${globs[*]}"
   set +e
   if [ "$runner_cmd" = npx ]; then
-    out=$(npx --yes "markdownlint-cli2@$lock_version" "${globs[@]+"${globs[@]}"}" 2>&1)
+    out=$(cd "$dir" && npx --yes "markdownlint-cli2@$lock_version" "${globs[@]+"${globs[@]}"}" 2>&1)
   else
-    out=$(bunx "markdownlint-cli2@$lock_version" "${globs[@]+"${globs[@]}"}" 2>&1)
+    out=$(cd "$dir" && bunx "markdownlint-cli2@$lock_version" "${globs[@]+"${globs[@]}"}" 2>&1)
   fi
   rc=$?
   set -e
+  [ "$dir" = . ] || rm -rf "$dir"
   printf '%s\n' "$out"
   if [ "$rc" -eq 0 ]; then
     echo "PASS markdownlint"
