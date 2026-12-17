@@ -79,7 +79,10 @@ This org standardizes CI through reusable golden workflows in
   `golden-drift-audit.yml` in this repo for public repositories: it compares
   each public repo's `.github/workflows/*.yml@SHA` and `actions/*@SHA` pins
   against the head commit of this repo's `main` branch (the target Renovate
-  follows) and reports pins without `# main` as untracked. On either, it
+  follows). A `# main` pin is drift only when it differs from that head and
+  its pinned commit is more than 7 days old (an API failure counts as old),
+  so routine golden commits awaiting Renovate do not fail the audit; pins
+  without `# main` are reported as untracked. On either, it
   opens one issue per affected repo and fails so CI Result goes red.
   Remediation is manual (GPG-signed commits); Renovate handles routine bumps
   between audits. Private repositories are
