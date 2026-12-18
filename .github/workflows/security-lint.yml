@@ -228,6 +228,9 @@ jobs:
         run: |
           set -euo pipefail
           bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check markdownlint
+          # caller-supplied checks below glob the workspace; keep the golden
+          # checkout out of them
+          rm -rf "${{ github.workspace }}/.golden"
       # callers using markdown-lint-install or markdown-extra-check need Node;
       # setup above is unconditional so both steps can rely on it.
       - name: Install dependencies
