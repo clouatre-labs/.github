@@ -387,13 +387,23 @@ apply_repo() {
 
   # Settings PATCH (name injected per repo). Capture response to inspect
   # visibility and secret scanning status without an extra GET call.
+  # Scheduled runs intermittently hit a transient empty-body non-2xx
+  # ("unexpected end of JSON input") on a different repo each run; the
+  # PATCH is idempotent, so retry with backoff before failing the repo.
   local payload="${SETTINGS_PAYLOAD//__REPO_NAME__/${repo}}"
-  local repo_json
-  if ! repo_json="$(echo "${payload}" | gh api --method PATCH "/repos/${ORG}/${repo}" \
-    --header "Content-Type: application/json" --input -)"; then
-    echo "FAILED: settings PATCH for ${repo}"
-    return 1
-  fi
+  local repo_json attempt
+  for attempt in 1 2 3; do
+    if repo_json="$(echo "${payload}" | gh api --method PATCH "/repos/${ORG}/${repo}" \
+      --header "Content-Type: application/json" --input -)"; then
+      break
+    fi
+    if [[ "${attempt}" -eq 3 ]]; then
+      echo "FAILED: settings PATCH for ${repo}"
+      return 1
+    fi
+    echo "settings PATCH failed for ${repo} (attempt ${attempt}/3); retrying."
+    sleep $((attempt * 10))
+  done
   echo "settings patched."
 
   # Public repos: enforce secret scanning + push protection (free on public
