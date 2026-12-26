@@ -1,24 +1,8 @@
 ## Summary
-
-<!-- Brief description of changes: what changed and why. -->
-
-## Related Issues
-
-<!-- Link issues: "Closes #123" or "Related to #456" -->
+<!-- What changed and why. One "Closes #N" line per issue. -->
 
 ## Changes
-
-<!-- Bullet list of what was modified. Be specific about files and scope. -->
+<!-- What a reviewer should look at, by file or behavior. -->
 
 ## Test Plan
-
-<!-- How was this tested? Include edge cases covered. -->
-
-## Checklist
-
-- [ ] Tests pass locally
-- [ ] Linter/formatter clean
-- [ ] Commits are signed and follow conventional commit format
-- [ ] DCO signed-off: `git commit --signoff`
-- [ ] No scope creep (changes match assigned issue)
-- [ ] No secrets, API keys, or credentials in diff
+<!-- Commands you ran and their results. Say what you did not test. -->
