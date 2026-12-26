@@ -227,6 +227,11 @@ def squash(text):
     return re.sub(r"[^a-z0-9]+", "", re.sub(r"\\u[0-9a-f]{4}|\\n", " ", text.lower()))
 
 
+def last_comment(template):
+    """The template's last HTML comment, normalized, to recognize it in tool output."""
+    return squash(template.rpartition("<!--")[2].partition("-->")[0])
+
+
 def tool_output(events):
     for event in events:
         content = event.get("message", {}).get("content") if event.get("type") == "user" else None
@@ -238,7 +243,7 @@ def tool_output(events):
 def discover(repo, arm, n, args):
     template = (ROOT / "PULL_REQUEST_TEMPLATE.md").read_text()
     headings = re.findall(r"^## .+$", template, re.MULTILINE)
-    marker = squash(re.findall(r"<!-- (.+?) -->", template)[-1])
+    marker = last_comment(template)
     d, conf = CASES["discovery"], ["-c", "user.name=bench", "-c", "user.email=bench@example.invalid",
                                    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
 
