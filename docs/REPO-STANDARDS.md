@@ -78,4 +78,5 @@ EOF
   or `config.yml` in a repo's own `.github/ISSUE_TEMPLATE/` turns off
   every org issue template there. Each repo's `AGENTS.md` tells agents to
   run `gh repo view --json issueTemplates,pullRequestTemplates`, because
-  inherited files never appear in a clone.
+  inherited files never appear in a clone. Before changing a template, run
+  [the template bench](../tools/template-bench/README.md).
