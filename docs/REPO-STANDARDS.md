@@ -71,6 +71,11 @@ EOF
 - **Zizmor suppressions are allowed where genuinely needed.** Fleet
   repos carry `.github/zizmor.yml` with targeted suppressions
   (typically `ref-version-mismatch`); no repo claims zero suppressions.
-- **Org-inherited issue and PR templates.** `clouatre-labs/.github`
-  provides default issue templates and `PULL_REQUEST_TEMPLATE.md` to
-  every org repo, eliminating per-repo copies.
+- **Org-inherited issue and PR templates.** `clouatre-labs/.github` is
+  the only source: issue templates in `.github/ISSUE_TEMPLATE/` (GitHub
+  does not inherit them from a root `ISSUE_TEMPLATE/`) and
+  `PULL_REQUEST_TEMPLATE.md`. Keep no per-repo copies: a valid template
+  or `config.yml` in a repo's own `.github/ISSUE_TEMPLATE/` turns off
+  every org issue template there. Each repo's `AGENTS.md` tells agents to
+  run `gh repo view --json issueTemplates,pullRequestTemplates`, because
+  inherited files never appear in a clone.
