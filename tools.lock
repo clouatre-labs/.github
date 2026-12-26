@@ -27,7 +27,7 @@ furet v0.5.7 linux-arm64 5fdd0fbfc0a00163a472d8ed607d318567aa15d1de17d9c158a29a3
 reuse 6.3.0 darwin-arm64 -
 reuse 6.3.0 linux-arm64 -
 # reuse: run as `uvx reuse==6.3.0` (PyPI pin; no artifact to hash).
-markdownlint-cli2 0.24.2 darwin-arm64 -
-markdownlint-cli2 0.24.2 linux-arm64 -
+markdownlint-cli2 0.25.0 darwin-arm64 -
+markdownlint-cli2 0.25.0 linux-arm64 -
 # markdownlint-cli2: run as `bunx markdownlint-cli2@0.24.2` (bunx preferred;
 # npx via setup-node is the CI fallback), pinned by ci-local.sh from this row.
