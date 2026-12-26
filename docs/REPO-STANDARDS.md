@@ -78,7 +78,12 @@ EOF
   does not inherit them from a root `ISSUE_TEMPLATE/`) and
   `PULL_REQUEST_TEMPLATE.md`. Keep no per-repo copies: a valid template
   or `config.yml` in a repo's own `.github/ISSUE_TEMPLATE/` turns off
-  every org issue template there. Each repo's `AGENTS.md` tells agents to
-  run `gh repo view --json issueTemplates,pullRequestTemplates`, because
+  every org issue template there. Two exceptions, both deliberate:
+  `llm-agent-experiments` and `reversibility-benchmark` keep a full local
+  set because each has a template of its own; `decisions-judge-mcp`,
+  `math-mcp-learning-server`, `setup-goose-action` and
+  `setup-kiro-action` keep `.github/PULL_REQUEST_TEMPLATE.md` because
+  their OpenSSF badge entries link to it. Each repo's `AGENTS.md` tells
+  agents to run `gh repo view --json issueTemplates,pullRequestTemplates`, because
   inherited files never appear in a clone. Before changing a template, run
   [the template bench](../tools/template-bench/README.md).
