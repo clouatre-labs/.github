@@ -31,7 +31,9 @@ merge, labels, and root community files) are synced by
    signed commits, no force-push/deletion, and the `DCO` check.
 2. **Repo ruleset**: requires only the aggregate `CI Result` check
    (new CI jobs are added to `ci-result`'s `needs`, never to the
-   ruleset):
+   ruleset). `clouatre-labs/.github` also has a `code_scanning` rule:
+   CodeQL must report no error alert and no security alert rated high
+   or above. Create the `CI Result` rule with:
 
 ```bash
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
