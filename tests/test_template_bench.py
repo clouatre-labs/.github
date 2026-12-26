@@ -36,6 +36,9 @@ class TemplateBenchTest(unittest.TestCase):
         self.assertIn(bench.squash("Say what you did not test."),
                       bench.squash(r"results. Say what you did\nnot test. \u003e"))
 
+    def test_last_comment_spans_lines(self):
+        self.assertEqual(bench.last_comment("<!-- a -->\n<!-- Say what\nyou ran. -->\n"), "saywhatyouran")
+
 
 if __name__ == "__main__":
     unittest.main()
