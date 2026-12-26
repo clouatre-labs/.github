@@ -19,8 +19,8 @@ zizmor v1.33.1 linux-arm64 aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d
 cargo-deny 0.22.3 darwin-arm64 be9bf38764d7b87998a27cd1897e507161bd6ac18fca12609cb292b6853ba4c9
 cargo-deny 0.22.3 linux-arm64 7058ed596d0c395c793f8b9da2a5f9c1701bcf80988bead0e3774b30fc15b68d
 # cargo-deny: hashes verified against the published .tar.gz.sha256 sidecars.
-furet v0.5.5 darwin-arm64 8a07469428eb1b4550fdb3a30760d37ab3d2455d41220e7276569181245296ba
-furet v0.5.5 linux-arm64 ff92dd8314e23e0006732de111327c0963f459f3d768019d82912cbd5d0a0544
+furet v0.5.6 darwin-arm64 d7d0c2f299103b5fb19255886a5675dee598ac4c11b3da004bdd46a726ffc951
+furet v0.5.6 linux-arm64 42712627b5c691c6815cb8a02fac600b0d14a4546430877b18266c14e406b971
 # furet: hashes verified against the published .tar.gz.sha256 sidecars; the
 # single furet job in security-lint.yml installs from this row via
 # ci-local.sh (no caller-supplied version overrides).
