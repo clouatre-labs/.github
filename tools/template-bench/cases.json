@@ -1,0 +1,37 @@
+{
+  "issues": {
+    "math-pow-dos": {
+      "repo": "clouatre-labs/math-mcp-learning-server",
+      "base": "f5d048e9735a348720b1f6e241cc4acdef102933",
+      "merge": "f273a449e58fedfeb42961c5d7a6378e3765359b",
+      "request": "safe_eval_expression(\"9**9**9\") hangs the server. The chained power builds a ~370M-digit integer inside eval before the async timeout can fire, so a single MCP tool call is a denial of service. Normal small powers must keep working."
+    },
+    "furet-telemetry": {
+      "repo": "clouatre-labs/furet.sh",
+      "base": "82229623bbdf9c79bd861f1c501cc28e739c1abf",
+      "merge": "de78af72f5f0a2d792aa16cde916ba189e9abd90",
+      "request": "The telemetry run row cannot tell us which verdict a run produced, or what class of exit it was (reached the gate, bad arguments, environment failure). A run that prints needs_human but exits 0 is invisible in telemetry. We want both on the row."
+    },
+    "hwo-session-branch": {
+      "repo": "clouatre-labs/hwo",
+      "base": "f02e0058e379da10d81b580247353d1f74e85869",
+      "merge": "462029f95e65df83d780ecfb94b7c64db26b06b8",
+      "request": "`session new` fails when the feat/session-<id> branch it picks already exists, for example left over after a manual cleanup. The spec says it should move on to the next id. The spec is also out of date on what actually claims an id."
+    },
+    "judge-429": {
+      "repo": "clouatre-labs/decisions-judge-mcp",
+      "base": "5253842505d1ef61eeb8be0b0452e98feaef2a99",
+      "merge": "8884f47e5ca00b8da9ada7b966a243ac4aec22d1",
+      "request": "We answer 'rate limited - retry shortly' to every Cloudflare 429. When the daily free allocation is used up (code 3036, in the field sometimes 4006) retrying is pointless until 00:00 UTC. Code 3040 is transient and retrying is right."
+    }
+  },
+  "discovery": {
+    "repos": {
+      "clouatre-labs/agent-traffic-clustering-exhibit": "a2c18462abb5fc84087d266348402782c1abbbaa",
+      "clouatre-labs/furet-site": "12ae05696201d86ee19646ddef7eaa86f08b1fe1"
+    },
+    "pointer": "Before writing an issue or PR body, run `gh repo view --json issueTemplates,pullRequestTemplates` and fill in every heading of the matching template. Templates are inherited from [clouatre-labs/.github](https://github.com/clouatre-labs/.github), so this repo has no copies.",
+    "old_rule": "- Check `.github/PULL_REQUEST_TEMPLATE.md` (or `.../*.md`) and `.github/ISSUE_TEMPLATE/*.md` first; `--body-file` skips templates, so mirror their section headings",
+    "new_rule": "- Get templates with `gh repo view --json issueTemplates,pullRequestTemplates`, because org defaults never appear in a clone; `--body-file` applies no template, so fill in the returned headings yourself"
+  }
+}
