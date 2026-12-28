@@ -439,9 +439,13 @@ run_reuse() {
   local lock_version out rc
   lock_row reuse
   lock_version=$LOCK_VERSION
-  echo "--- reuse (blocking): uvx --from 'reuse[charset-normalizer]==$lock_version' reuse lint"
+  # Split env spec: --from 'reuse==V' + --with charset-normalizer keys a
+  # different uvx environment than 'reuse[charset-normalizer]==V', so a
+  # stale/poisoned cached env of the extras form cannot fail the check
+  # instantly on self-hosted runners (observed 2026-12-28, oci-arm).
+  echo "--- reuse (blocking): uvx --from 'reuse==$lock_version' --with charset-normalizer reuse lint"
   set +e
-  out=$(uvx --from "reuse[charset-normalizer]==$lock_version" reuse lint 2>&1)
+  out=$(uvx --from "reuse==$lock_version" --with charset-normalizer reuse lint 2>&1)
   rc=$?
   set -e
   printf '%s\n' "$out"
