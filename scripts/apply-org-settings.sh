@@ -32,12 +32,9 @@ SETTINGS_PAYLOAD='{
   "has_discussions": false
 }'
 
-# Desired label set: add/update-only, never delete. Existing labels not listed
-# here are preserved. Colors follow GitHub defaults where they exist.
+# Desired label set: add/update-only, never delete. Type labels match the
+# Conventional Commits types. Existing labels not listed here are preserved.
 LABELS_JSON='[
-  {"name": "bug",              "color": "d73a4a", "description": "Something is not working"},
-  {"name": "documentation",    "color": "0075ca", "description": "Documentation only changes"},
-  {"name": "enhancement",      "color": "a2eeef", "description": "New feature or request"},
   {"name": "good first issue", "color": "7057ff", "description": "Good for newcomers"},
   {"name": "help wanted",      "color": "008672", "description": "Extra attention is needed"},
   {"name": "invalid",          "color": "fef2c0", "description": "This does not seem right"},
@@ -61,6 +58,11 @@ LABELS_JSON='[
   {"name": "governance",       "color": "3e6b8e", "description": "Org governance and policy"},
   {"name": "infrastructure",   "color": "0e8a16", "description": "Org infrastructure and automation"}
 ]'
+
+# Synonyms of the type labels, archived wherever they exist (GitHub adds some
+# to every new repo). Archiving keeps them on existing issues and PRs; undo with
+# PATCH /repos/{owner}/{repo}/labels/{name} archived=false.
+RETIRED_LABELS='["bug", "enhancement", "feature", "documentation", "testing", "performance"]'
 
 # Canonical org community files. Root-level files are created in
 # non-archived repos when missing (root is the most visible supported
@@ -328,6 +330,8 @@ if [[ "${DRY_RUN}" == "true" ]]; then
   echo "delete branch on merge, wiki/projects/discussions off, public repos secret scanning + push protection on."
   echo "--- desired labels ---"
   echo "${LABELS_JSON}" | jq -r '.[] | "\(.name) #\(.color) \(.description)"'
+  echo "--- retired labels (archived) ---"
+  jq -r '.[]' <<<"${RETIRED_LABELS}"
   echo "--- community files (org-community/ -> .github/<name>) ---"
   for cf in "${COMMUNITY_FILES[@]}"; do
     if [[ "${cf}" == "CODEOWNERS" ]]; then
@@ -455,6 +459,23 @@ apply_repo() {
       fi
     fi
   done < <(echo "${LABELS_JSON}" | jq -c '.[]')
+
+  # Retired labels: archive the ones that exist and are still active.
+  local active retired
+  if ! active="$(gh api --paginate "/repos/${ORG}/${repo}/labels?per_page=100" \
+    --jq '.[] | select(.archived_at == null) | .name')"; then
+    echo "FAILED: label list for ${repo}"
+    return 1
+  fi
+  while IFS= read -r retired; do
+    grep -qxF -- "${retired}" <<<"${active}" || continue
+    if ! gh api --method PATCH "/repos/${ORG}/${repo}/labels/${retired}" \
+      -F archived=true >/dev/null; then
+      echo "FAILED: archive label '${retired}' for ${repo}"
+      return 1
+    fi
+    echo "label '${retired}' archived."
+  done < <(jq -r '.[]' <<<"${RETIRED_LABELS}")
   echo "labels synced."
 
   # Topics: GET current topics, log them, and only PUT when TOPICS is set.
