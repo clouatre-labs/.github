@@ -4,7 +4,8 @@
 # This file documents the desired state and drives the push-path trigger.
 #
 # Semantics: add/update-only. Labels are created or updated in place; existing
-# labels not listed here are preserved; nothing is ever deleted. Repos with
+# labels not listed here are preserved; retired_labels are archived, which keeps
+# them on existing issues and PRs; nothing is ever deleted. Repos with
 # archived=true are skipped. Topics are logged only unless TOPICS is provided
 # to the script (the org has no topic standard yet).
 #
@@ -32,15 +33,6 @@ settings:
   has_discussions: false
 
 labels:
-  - name: bug
-    color: d73a4a
-    description: Something is not working
-  - name: documentation
-    color: 0075ca
-    description: Documentation only changes
-  - name: enhancement
-    color: a2eeef
-    description: New feature or request
   - name: good first issue
     color: 7057ff
     description: Good for newcomers
@@ -107,3 +99,5 @@ labels:
   - name: infrastructure
     color: 0e8a16
     description: Org infrastructure and automation
+
+retired_labels: [bug, enhancement, feature, documentation, testing, performance]
