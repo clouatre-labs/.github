@@ -144,6 +144,11 @@ jobs:
           advanced-security: true
           token: ${{ secrets.GITHUB_TOKEN }}
           config: ${{ inputs.zizmor-config }}
+      # The action uploads SARIF but never fails on findings in this mode.
+      - name: Fail on zizmor findings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check zizmor
 
   furet:
     name: Furet scan (SARIF)
