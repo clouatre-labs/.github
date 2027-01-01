@@ -41,7 +41,7 @@ jobs:
       # Reusable workflows resolve local ./ paths against the caller repo, so
       # reference the action by owner/repo/path@SHA.
       - name: Install gh
-        uses: clouatre-labs/.github/actions/setup-gh@9b847fb34cf9294ba76c69d1f4dcfa7922df8625 # main
+        uses: clouatre-labs/.github/actions/setup-gh@d3142d63c83ecd0e53278dbabb08ec1d4b9b67fc # main
       - name: Detect stalled runs
         env:
           GH_TOKEN: ${{ github.token }}
