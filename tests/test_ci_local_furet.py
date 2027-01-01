@@ -14,7 +14,7 @@ FAILING = "on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: gh pr
 
 
 class FuretCheckTest(unittest.TestCase):
-    def run_check(self, workflow: str, sarif: bool) -> tuple[int, str, list[str] | None]:
+    def run_check(self, workflow: str, sarif: bool, sarif_out: str = "furet.sarif") -> tuple[int, str, list[str] | None]:
         """Run the check on a one-workflow repo; return (exit code, log, SARIF rule ids or None)."""
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
@@ -24,7 +24,7 @@ class FuretCheckTest(unittest.TestCase):
             path.write_text(workflow)
             env = {k: v for k, v in os.environ.items() if k != "FURET_SARIF_OUT"}
             if sarif:
-                env["FURET_SARIF_OUT"] = "furet.sarif"
+                env["FURET_SARIF_OUT"] = sarif_out
             proc = subprocess.run(
                 ["bash", str(SCRIPT), "--check", "furet"],
                 cwd=repo, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -50,6 +50,11 @@ class FuretCheckTest(unittest.TestCase):
                 self.assertEqual(code, 1, log)
                 self.assertIn(RULE, log)
                 self.assertEqual(rules, expected)
+
+    def test_unwritable_sarif_blocks(self):
+        code, log, _ = self.run_check(CLEAN, True, "missing/furet.sarif")
+        self.assertEqual(code, 1, log)
+        self.assertIn("FAIL furet", log)
 
 
 if __name__ == "__main__":
