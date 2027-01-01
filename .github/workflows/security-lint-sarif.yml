@@ -84,9 +84,9 @@ permissions:
   contents: read
 
 jobs:
-  # Everything from the base workflow except its zizmor job (replaced by the
-  # SARIF-uploading zizmor below) and its Security Result aggregate (owned by
-  # the security-result job below).
+  # Everything from the base workflow except its zizmor and furet jobs
+  # (replaced by the SARIF-uploading jobs below) and its Security Result
+  # aggregate (owned by the security-result job below).
   security-checks:
     name: Security checks
     uses: $/.github/workflows/security-lint.yml
@@ -102,7 +102,7 @@ jobs:
       markdown-lint-install: ${{ inputs.markdown-lint-install }}
       markdown-extra-check: ${{ inputs.markdown-extra-check }}
       cargo-deny: ${{ inputs.cargo-deny }}
-      furet: ${{ inputs.furet }}
+      furet: false
       aggregate: false
 
   zizmor:
@@ -166,22 +166,16 @@ jobs:
           path: ${{ github.workspace }}/.golden
           persist-credentials: false
       - name: Scan with furet via ci-local.sh (SARIF)
-        # ci-local.sh installs furet from tools.lock and writes the SARIF
-        # report to FURET_SARIF_OUT. Capture the gate exit code so the SARIF
-        # upload still happens when findings exist, then fail the job on it.
+        # Logs the findings, fails on them and writes the SARIF report; the
+        # upload runs either way.
         env:
           FURET_SARIF_OUT: furet.sarif
-          FURET_GATE: furet-exit-code
-        run: |
-          set +e
-          bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check furet
-          echo "$?" > "$FURET_GATE"
+        run: bash "${{ github.workspace }}/.golden/scripts/ci-local.sh" --check furet
       - name: Upload furet SARIF
+        if: ${{ !cancelled() }}
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: furet.sarif
-      - name: Gate on furet exit code
-        run: "exit \"$(cat furet-exit-code)\""
 
   security-result:
     name: Security Result

@@ -90,6 +90,21 @@ jobs:
       - name: ci-local.sh --check secrets over the last commit
         run: bash scripts/ci-local.sh --check secrets --range HEAD~1..HEAD
 
+  # Runs the furet pinned in tools.lock through ci-local.sh, so a pin bump is
+  # exercised before it merges.
+  furet-smoke:
+    name: Furet smoke
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Furet check in text and SARIF mode
+        run: python3 -m unittest discover -s tests -p 'test_ci_local_furet.py'
+
   # A tools.lock sha256 proves the bytes are the pinned ones, not who built
   # them. Changed furet rows must also carry provenance from furet's release
   # workflow, at the pinned tag. HEAD~1 is the base on both event types.
@@ -133,7 +148,7 @@ jobs:
   ci-result:
     name: CI Result
     runs-on: ubuntu-26.04-arm
-    needs: [setup-chrome, setup-gh, shellcheck, secrets-smoke, furet-attestation]
+    needs: [setup-chrome, setup-gh, shellcheck, secrets-smoke, furet-smoke, furet-attestation]
     if: always()
     permissions: {}
     steps:
