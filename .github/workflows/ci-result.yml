@@ -90,10 +90,50 @@ jobs:
       - name: ci-local.sh --check secrets over the last commit
         run: bash scripts/ci-local.sh --check secrets --range HEAD~1..HEAD
 
+  # A tools.lock sha256 proves the bytes are the pinned ones, not who built
+  # them. Changed furet rows must also carry provenance from furet's release
+  # workflow, at the pinned tag. HEAD~1 is the base on both event types.
+  furet-attestation:
+    name: Furet attestation
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify changed furet rows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rows=$(git diff --unified=0 HEAD~1 HEAD -- tools.lock | sed -n 's/^+furet //p')
+          if [ -z "$rows" ]; then
+            echo "No furet row changed."
+            exit 0
+          fi
+          while read -r tag platform sha; do
+            case "$platform" in
+              darwin-arm64) target=aarch64-apple-darwin ;;
+              linux-arm64) target=aarch64-unknown-linux-gnu ;;
+              *) echo "::error::unknown platform: $platform"; exit 1 ;;
+            esac
+            asset="furet-${tag#v}-$target.tar.gz"
+            gh release download "$tag" -R clouatre-labs/furet.sh -p "$asset" -D "$RUNNER_TEMP"
+            echo "$sha  $RUNNER_TEMP/$asset" | shasum -a 256 -c -
+            gh attestation verify "$RUNNER_TEMP/$asset" \
+              -R clouatre-labs/furet.sh \
+              --signer-workflow clouatre-labs/furet.sh/.github/workflows/build-and-attest.yml \
+              --source-ref "refs/tags/$tag" \
+              --deny-self-hosted-runners
+          done <<< "$rows"
+
   ci-result:
     name: CI Result
     runs-on: ubuntu-26.04-arm
-    needs: [setup-chrome, setup-gh, shellcheck, secrets-smoke]
+    needs: [setup-chrome, setup-gh, shellcheck, secrets-smoke, furet-attestation]
     if: always()
     permissions: {}
     steps:
