@@ -16,9 +16,9 @@ This org standardizes CI through reusable golden workflows in
   furet scan. Both variants run every check through `scripts/ci-local.sh
   --check <name>` from the `.golden` checkout at the caller's pinned SHA, so
   CI and local runs share one code path (see Run locally below). `-sarif` is
-  a thin wrapper: it calls `security-lint.yml` with `zizmor: false` and
-  `aggregate: false` (the `$` self-repository reference resolves against
-  this repo at the running commit, even cross-repo; the `./` form would
+  a thin wrapper: it calls `security-lint.yml` with `zizmor: false`,
+  `furet: false` and `aggregate: false` (the `$` self-repository reference
+  resolves against this repo at the running commit, even cross-repo; the `./` form would
   resolve against the caller and fail), then adds the SARIF-uploading zizmor
   job, a furet SARIF job (`Furet scan (SARIF)`), and the single `Security
   Result` aggregate for the caller. The base carries the `runner-policy`
@@ -122,9 +122,9 @@ command only; without any token it prints `SKIP zizmor (no GitHub token; CI
 runs it)` and never blocks. Missing `uvx` skips reuse and missing `bunx`
 (and `npx`, the CI fallback) skips markdownlint locally; under
 `GITHUB_ACTIONS` a missing runtime FAILs the check instead — CI must not
-silently skip. A furet run with `FURET_SARIF_OUT=<path>` set writes the
-SARIF report there while still gating on the exit code (this is how the
-SARIF wrapper uploads findings).
+silently skip. A furet run with `FURET_SARIF_OUT=<path>` set also
+writes the SARIF report there; the log and the exit code stay the same (this
+is how the SARIF wrapper uploads findings).
 
 Output is one summary line per check (`PASS`, `FAIL` or `SKIP`).
 Exit codes: `0` every blocking check passed, `1` a blocking check failed,
@@ -136,9 +136,9 @@ Opt-in checks need nothing new: the same stub line that turns them on in CI
 `.github/workflows/`) turns them on locally in default mode.
 
 CI Result in this repo also self-tests the gate on every PR and push: the
-`Shellcheck ci-local` and `Secrets smoke` jobs in `ci-result.yml` run
-shellcheck over `ci-local.sh` and a `--check secrets --range HEAD~1..HEAD`
-smoke run.
+`Shellcheck ci-local`, `Secrets smoke` and `Furet smoke` jobs in
+`ci-result.yml` run shellcheck over `ci-local.sh`, a `--check secrets --range
+HEAD~1..HEAD` smoke run, and the furet check on a clean and a failing sample.
 
 ## Org dependency contract
 

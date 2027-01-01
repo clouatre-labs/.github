@@ -384,26 +384,15 @@ zizmor_relevant() {
 }
 
 run_furet() {
-  local bin log out rc
+  local bin out rc=0
   bin=$(install_tool furet)
+  echo "--- furet (blocking): furet scan --fail-on issue ."
+  out=$("$bin" scan --fail-on issue . 2>&1) || rc=$?
+  [ "$rc" -eq 0 ] || printf '%s\n' "$out"
+  # furet prints one format per run, so the SARIF file takes a second scan;
+  # its failure blocks too.
   if [ -n "${FURET_SARIF_OUT:-}" ]; then
-    # SARIF mode: the file is the scan report on stdout, the human log is
-    # on stderr; keep the gate on the exit code either way.
-    echo "--- furet (blocking): furet scan --output sarif --fail-on issue . (SARIF: $FURET_SARIF_OUT)"
-    log=$(mktemp)
-    set +e
-    "$bin" scan --output sarif --fail-on issue . > "$FURET_SARIF_OUT" 2> "$log"
-    rc=$?
-    set -e
-    if [ -s "$log" ]; then cat "$log"; fi
-    rm -f "$log"
-  else
-    echo "--- furet (blocking): furet scan --fail-on issue ."
-    set +e
-    out=$("$bin" scan --fail-on issue . 2>&1)
-    rc=$?
-    set -e
-    [ "$rc" -eq 0 ] || printf '%s\n' "$out"
+    "$bin" scan --output sarif --fail-on issue . > "$FURET_SARIF_OUT" || rc=$?
   fi
   if [ "$rc" -eq 0 ]; then
     echo "PASS furet"

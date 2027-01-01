@@ -22,8 +22,8 @@ cargo-deny 0.22.3 linux-arm64 7058ed596d0c395c793f8b9da2a5f9c1701bcf80988bead0e3
 furet v0.8.0 darwin-arm64 80bef0a1bb3646b256d92f4163ee3efa9e52725e76536f54f485c324a9bbfb02
 furet v0.8.0 linux-arm64 116af12f052a60aad652d05fbb949d701824f8b0f144b291577ed60c57e1eb87
 # furet: hashes verified against the published .tar.gz.sha256 sidecars; the
-# single furet job in security-lint.yml installs from this row via
-# ci-local.sh (no caller-supplied version overrides).
+# furet jobs in security-lint.yml and security-lint-sarif.yml install from
+# this row via ci-local.sh (no caller-supplied version overrides).
 reuse 6.3.0 darwin-arm64 -
 reuse 6.3.0 linux-arm64 -
 # reuse: run as `uvx reuse==<version>` (PyPI pin; no artifact to hash).
