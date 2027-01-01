@@ -96,6 +96,16 @@
       "groupName": "golden tools lock",
       "automerge": false,
       "schedule": []
+    },
+    {
+      "description": "First-party furet releases wait 1 day, not 3: time to notice a bad release; the manual merge is the gate",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchPackageNames": [
+        "clouatre-labs/furet.sh"
+      ],
+      "minimumReleaseAge": "1 day"
     }
   ]
 }
