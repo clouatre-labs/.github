@@ -432,9 +432,13 @@ run_reuse() {
   # different uvx environment than 'reuse[charset-normalizer]==V', so a
   # stale/poisoned cached env of the extras form cannot fail the check
   # instantly on self-hosted runners (observed 2026-12-28, oci-arm).
+  # uvx reuses a cached env whenever its link resolves, with no integrity
+  # check, so a stale env under any key reproduces the failure.
+  # --refresh forces revalidation and an env rebuild each run (--reinstall
+  # is a no-op under uvx, astral-sh/uv#8067).
   echo "--- reuse (blocking): uvx --from 'reuse==$lock_version' --with charset-normalizer reuse lint"
   set +e
-  out=$(uvx --from "reuse==$lock_version" --with charset-normalizer reuse lint 2>&1)
+  out=$(uvx --refresh --from "reuse==$lock_version" --with charset-normalizer reuse lint 2>&1)
   rc=$?
   set -e
   printf '%s\n' "$out"
